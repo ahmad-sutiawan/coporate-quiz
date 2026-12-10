@@ -41,6 +41,7 @@ function StageViewInner({ pin }: { pin: string }) {
   const prevPhaseRef = useRef<string | null>(null);
   const lastTickSecRef = useRef<number>(-1);
   const musicIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const confettiIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (grantKey) {
@@ -81,6 +82,7 @@ function StageViewInner({ pin }: { pin: string }) {
     return () => {
       soundEngine.stopPodiumBacksound();
       if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+      if (confettiIntervalRef.current) clearInterval(confettiIntervalRef.current);
     };
   }, []);
 
@@ -98,35 +100,52 @@ function StageViewInner({ pin }: { pin: string }) {
       if (state.phase === "QUESTION") {
         soundEngine.stopPodiumBacksound();
         setMusicRemainingSec(0);
+        if (confettiIntervalRef.current) {
+          clearInterval(confettiIntervalRef.current);
+          confettiIntervalRef.current = null;
+        }
         soundEngine.questionStart();
       } else if (state.phase === "REVEAL") {
         soundEngine.reveal();
       } else if (state.phase === "PODIUM") {
         // Play 2-minute (120s) celebratory corporate award backsound
         startTwoMinuteBacksound();
-        // Multi-stage ballroom golden confetti cannons synced with 3rd -> 2nd -> 1st reveal
-        confetti({
-          particleCount: 70,
-          angle: 60,
-          spread: 55,
-          origin: { x: 0.05, y: 0.72 },
-          colors: ["#D4AF37", "#F3DC94", "#FFFFFF"],
-        });
-        confetti({
-          particleCount: 70,
-          angle: 120,
-          spread: 55,
-          origin: { x: 0.95, y: 0.72 },
-          colors: ["#D4AF37", "#F3DC94", "#38BDF8"],
-        });
-        setTimeout(() => {
+
+        const firePoppers = (wave: number) => {
           confetti({
-            particleCount: 140,
-            spread: 100,
-            origin: { x: 0.5, y: 0.42 },
-            colors: ["#D4AF37", "#F7E4A3", "#FFFFFF", "#38BDF8"],
+            particleCount: 55,
+            angle: 60,
+            spread: 58,
+            origin: { x: 0.04, y: 0.76 },
+            colors: ["#D4AF37", "#F3DC94", "#FFFFFF"],
           });
-        }, 1550);
+          confetti({
+            particleCount: 55,
+            angle: 120,
+            spread: 58,
+            origin: { x: 0.96, y: 0.76 },
+            colors: ["#D4AF37", "#F3DC94", "#38BDF8"],
+          });
+          if (wave % 2 === 1) {
+            setTimeout(() => {
+              confetti({
+                particleCount: 95,
+                spread: 95,
+                origin: { x: 0.5, y: 0.42 },
+                colors: ["#D4AF37", "#F7E4A3", "#FFFFFF", "#38BDF8"],
+              });
+            }, 600);
+          }
+        };
+
+        // Initial grand burst + repeating party poppers every 3.2s during PODIUM
+        let wave = 0;
+        firePoppers(wave++);
+        setTimeout(() => firePoppers(wave++), 1500);
+        if (confettiIntervalRef.current) clearInterval(confettiIntervalRef.current);
+        confettiIntervalRef.current = setInterval(() => {
+          firePoppers(wave++);
+        }, 3200);
       }
     }
   }, [state]);
