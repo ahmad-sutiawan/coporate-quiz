@@ -100,13 +100,15 @@ function PlayRoomInner({ pin }: { pin: string }) {
     Record<number, { isCorrect?: boolean; points?: number }>
   >({});
   const [selfPacedCursor, setSelfPacedCursor] = useState(0);
-  const [quickToast, setQuickToast] = useState<{ isCorrect?: boolean; points?: number } | null>(null);
+  const [quickToast, setQuickToast] = useState<{ isCorrect?: boolean; points?: number; skipped?: boolean } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(0);
+  const [questionCountdownSec, setQuestionCountdownSec] = useState<number>(10);
   const [startsInMs, setStartsInMs] = useState<number>(0);
   const [elapsedQuizMs, setElapsedQuizMs] = useState<number>(0);
   const tabSwitchesRef = useRef(0);
   const questionOpenedAtRef = useRef<number>(Date.now());
   const quizStartedLocalRef = useRef<number | null>(null);
+  const timedOutQuestionRef = useRef<number | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem(`bps_quiz_player_${pin}`);
@@ -155,11 +157,15 @@ function PlayRoomInner({ pin }: { pin: string }) {
     fetchPersonal();
   }, [playerToken, state?.phase, state?.currentQuestionIndex, fetchPersonal]);
 
+  const perQuestionLimitSec = state?.questionTimeSec ?? 10;
+
   useEffect(() => {
     setSelectedIds([]);
     setTextAnswer("");
     questionOpenedAtRef.current = Date.now();
-  }, [state?.currentQuestionIndex, selfPacedCursor]);
+    timedOutQuestionRef.current = null;
+    setQuestionCountdownSec(perQuestionLimitSec);
+  }, [state?.currentQuestionIndex, selfPacedCursor, perQuestionLimitSec]);
 
   // Reset local participant progress cleanly whenever Host restarts the session back to LOBBY
   useEffect(() => {
@@ -313,61 +319,125 @@ function PlayRoomInner({ pin }: { pin: string }) {
     }
   }, [state?.mode, orderedSelfPacedQuestions, submittedQuestions, selfPacedCursor]);
 
-  const submitAnswer = async (overrideSelected?: string[]) => {
-    if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent) return;
-    const picked = overrideSelected ?? selectedIds;
-    if (activeQuestion.type === "SHORT_TEXT" && !textAnswer.trim()) return;
-    if (activeQuestion.type !== "SHORT_TEXT" && picked.length === 0) return;
-
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/answer`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${playerToken}`,
-        },
-        body: JSON.stringify({
-          questionIndex: activeQuestionIndex,
-          selectedOptionIds: activeQuestion.type === "SHORT_TEXT" ? undefined : picked,
-          textAnswer: activeQuestion.type === "SHORT_TEXT" ? textAnswer.trim() : undefined,
-          tabSwitches: tabSwitchesRef.current,
-          clientElapsedMs: Math.max(500, Date.now() - questionOpenedAtRef.current),
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        const nextSubmitted = {
-          ...submittedQuestions,
-          [activeQuestionIndex]: {
-            isCorrect: data.feedback?.isCorrect,
-            points: data.feedback?.pointsEarned,
-          },
-        };
-        setSubmittedQuestions(nextSubmitted);
-
-        if (state?.mode === "SELF_PACED") {
-          fetchPersonal();
-          if (data.feedback) {
-            setQuickToast({
-              isCorrect: data.feedback.isCorrect,
-              points: data.feedback.pointsEarned,
-            });
-          }
-          // Seamlessly auto-advance straight to the next unanswered question without waiting!
-          setTimeout(() => {
-            setQuickToast(null);
-            const nextIdx = orderedSelfPacedQuestions.findIndex((q) => !nextSubmitted[q.index]);
-            if (nextIdx >= 0) {
-              setSelfPacedCursor(nextIdx);
-            }
-          }, 350);
-        }
+  const submitAnswer = useCallback(
+    async (overrideSelected?: string[], forceSkipTimeout = false) => {
+      if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent) return;
+      const picked = overrideSelected ?? selectedIds;
+      if (!forceSkipTimeout) {
+        if (activeQuestion.type === "SHORT_TEXT" && !textAnswer.trim()) return;
+        if (activeQuestion.type !== "SHORT_TEXT" && picked.length === 0) return;
       }
-    } finally {
-      setSubmitting(false);
+
+      setSubmitting(true);
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/answer`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${playerToken}`,
+          },
+          body: JSON.stringify({
+            questionIndex: activeQuestionIndex,
+            selectedOptionIds: forceSkipTimeout
+              ? []
+              : activeQuestion.type === "SHORT_TEXT"
+                ? undefined
+                : picked,
+            textAnswer: forceSkipTimeout
+              ? ""
+              : activeQuestion.type === "SHORT_TEXT"
+                ? textAnswer.trim()
+                : undefined,
+            tabSwitches: tabSwitchesRef.current,
+            clientElapsedMs: Math.max(500, Date.now() - questionOpenedAtRef.current),
+          }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          const nextSubmitted = {
+            ...submittedQuestions,
+            [activeQuestionIndex]: {
+              isCorrect: forceSkipTimeout ? false : data.feedback?.isCorrect,
+              points: forceSkipTimeout ? 0 : data.feedback?.pointsEarned,
+            },
+          };
+          setSubmittedQuestions(nextSubmitted);
+
+          if (state?.mode === "SELF_PACED") {
+            fetchPersonal();
+            setQuickToast(
+              forceSkipTimeout
+                ? { isCorrect: false, points: 0, skipped: true }
+                : data.feedback
+                  ? { isCorrect: data.feedback.isCorrect, points: data.feedback.pointsEarned }
+                  : null
+            );
+            // Seamlessly auto-advance straight to the next unanswered question!
+            setTimeout(() => {
+              setQuickToast(null);
+              const nextIdx = orderedSelfPacedQuestions.findIndex((q) => !nextSubmitted[q.index]);
+              if (nextIdx >= 0) {
+                setSelfPacedCursor(nextIdx);
+              }
+            }, 350);
+          }
+        }
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [
+      playerToken,
+      activeQuestion,
+      submitting,
+      hasAnsweredCurrent,
+      selectedIds,
+      textAnswer,
+      pin,
+      activeQuestionIndex,
+      submittedQuestions,
+      state?.mode,
+      fetchPersonal,
+      orderedSelfPacedQuestions,
+    ]
+  );
+
+  // Per-question countdown in SELF_PACED mode: if unanswered at 0s, auto-skip as 0 pts / wrong!
+  useEffect(() => {
+    if (
+      !state ||
+      state.mode !== "SELF_PACED" ||
+      state.phase !== "QUESTION" ||
+      allSelfPacedCompleted ||
+      !activeQuestion ||
+      hasAnsweredCurrent
+    ) {
+      return;
     }
-  };
+
+    const limitMs = perQuestionLimitSec * 1000;
+    const tick = () => {
+      const elapsed = Date.now() - questionOpenedAtRef.current;
+      const leftSec = Math.max(0, Math.ceil((limitMs - elapsed) / 1000));
+      setQuestionCountdownSec(leftSec);
+      if (leftSec === 0 && timedOutQuestionRef.current !== activeQuestionIndex && !submitting) {
+        timedOutQuestionRef.current = activeQuestionIndex;
+        submitAnswer([], true);
+      }
+    };
+    tick();
+    const id = setInterval(tick, 150);
+    return () => clearInterval(id);
+  }, [
+    state,
+    allSelfPacedCompleted,
+    activeQuestion,
+    hasAnsweredCurrent,
+    perQuestionLimitSec,
+    activeQuestionIndex,
+    submitting,
+    submitAnswer,
+  ]);
 
   const handleOptionClick = (optId: string) => {
     if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0 || isTimeUp) return;
@@ -785,17 +855,34 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 {quickToast ? (
                   <span
                     className={`px-3 py-1 rounded-sm font-mono-num text-xs font-bold border ${
-                      quickToast.isCorrect
-                        ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                        : "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                      quickToast.skipped
+                        ? "bg-rose-500/20 border-rose-500/40 text-rose-300"
+                        : quickToast.isCorrect
+                          ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
+                          : "bg-amber-500/15 border-amber-500/35 text-amber-300"
                     }`}
                   >
-                    {quickToast.isCorrect ? `✓ Benar +${quickToast.points ?? 0} pts` : "Jawaban Tersimpan →"}
+                    {quickToast.skipped
+                      ? "Waktu Habis (0 pts) →"
+                      : quickToast.isCorrect
+                        ? `✓ Benar +${quickToast.points ?? 0} pts`
+                        : "Jawaban Tersimpan →"}
                   </span>
                 ) : state.mode === "SELF_PACED" ? (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-[#D4AF37]/12 border border-[#D4AF37]/30 text-[#F3DC94] font-mono-num text-xs font-bold">
-                    <Clock className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>{formatStopwatchMs(elapsedQuizMs)}</span>
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-mono-num text-xs font-bold border ${
+                        questionCountdownSec <= 3
+                          ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
+                          : "bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#F3DC94]"
+                      }`}
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{questionCountdownSec}s</span>
+                    </div>
+                    <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-white/[0.05] border border-[var(--border-subtle)] text-[var(--text-secondary)] font-mono-num text-[11px] font-semibold">
+                      <span>Total {formatStopwatchMs(elapsedQuizMs)}</span>
+                    </div>
                   </div>
                 ) : (
                   state.phaseEndsAt > 0 && (

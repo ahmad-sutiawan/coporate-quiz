@@ -113,9 +113,8 @@ class CorporateSoundEngine {
   }
 
   /**
-   * Plays a 2-minute (120s) uplifting Corporate Award Ceremony backsound.
-   * Automatically uses `/audio/podium.mp3` if present, otherwise synthesizes a lush
-   * multi-layered orchestral/gala celebration soundtrack via Web Audio API.
+   * Plays `/audio/podium.mp3` synchronously (preserving browser user-gesture token!)
+   * for 2 minutes (120s). Falls back to Web Audio synthesizer only if MP3 fails to load.
    */
   public async startPodiumBacksound(
     durationSec = 120,
@@ -123,29 +122,37 @@ class CorporateSoundEngine {
   ): Promise<{ started: boolean; blocked: boolean }> {
     this.stopPodiumBacksound();
 
-    // 1. Check if user placed a custom MP3 at public/audio/podium.mp3
-    try {
-      const head = await fetch("/audio/podium.mp3", { method: "HEAD" });
-      if (head.ok) {
-        const audio = new Audio("/audio/podium.mp3");
-        audio.loop = false;
-        audio.volume = 0.85;
-        audio.muted = this.muted;
-        this.customAudio = audio;
-        try {
-          await audio.play();
-          this.isPodiumPlaying = true;
-          this.podiumStopTimer = setTimeout(() => {
-            this.stopPodiumBacksound();
-            onEnded?.();
-          }, durationSec * 1000);
-          return { started: true, blocked: false };
-        } catch {
+    if (typeof window !== "undefined") {
+      const audio = new Audio("/audio/podium.mp3");
+      audio.preload = "auto";
+      audio.loop = false;
+      audio.volume = 0.85;
+      audio.muted = this.muted;
+      this.customAudio = audio;
+
+      try {
+        // Call play() SYNCHRONOUSLY before any await so Chrome/Safari accepts user gestures!
+        await audio.play();
+        this.isPodiumPlaying = true;
+        audio.onended = () => {
+          this.stopPodiumBacksound();
+          onEnded?.();
+        };
+        this.podiumStopTimer = setTimeout(() => {
+          this.stopPodiumBacksound();
+          onEnded?.();
+        }, durationSec * 1000);
+        return { started: true, blocked: false };
+      } catch (err) {
+        const name = (err as DOMException)?.name;
+        if (name === "NotAllowedError") {
+          // Blocked by browser autoplay policy — caller will show click-to-play CTA
+          this.customAudio = null;
           return { started: false, blocked: true };
         }
+        // Only fall back to synth if the MP3 file itself failed to load
+        this.customAudio = null;
       }
-    } catch {
-      // No custom MP3 — proceed to built-in cinematic synthesizer
     }
 
     const ctx = this.ensureContext();

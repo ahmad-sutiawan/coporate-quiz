@@ -266,6 +266,7 @@ export const QuizPackageSchema = z.object({
     shuffleQuestions: z.boolean().default(false),
     shuffleOptions: z.boolean().default(false),
     showScoreImmediately: z.boolean().default(true),
+    questionTimeSec: z.number().int().min(5).max(180).default(10),
     selfPacedTotalTimeSec: z.number().int().min(30).max(7200).optional(),
     customPin: z
       .string()

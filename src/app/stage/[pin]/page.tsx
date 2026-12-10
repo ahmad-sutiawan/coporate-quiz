@@ -51,32 +51,48 @@ function StageViewInner({ pin }: { pin: string }) {
     }
   }, [pin, grantKey]);
 
-  const startTwoMinuteBacksound = async () => {
-    await soundEngine.unlock();
-    const res = await soundEngine.startPodiumBacksound(120, () => {
+  const startTwoMinuteBacksound = () => {
+    soundEngine.startPodiumBacksound(120, () => {
       setMusicRemainingSec(0);
       if (musicIntervalRef.current) {
         clearInterval(musicIntervalRef.current);
         musicIntervalRef.current = null;
       }
+    }).then((res) => {
+      if (res.blocked) {
+        setAudioBlocked(true);
+        return;
+      }
+      setAudioBlocked(false);
+      setMusicRemainingSec(120);
+      if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+      musicIntervalRef.current = setInterval(() => {
+        setMusicRemainingSec((prev) => {
+          if (prev <= 1) {
+            if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
     });
-    if (res.blocked) {
-      setAudioBlocked(true);
-      return;
-    }
-    setAudioBlocked(false);
-    setMusicRemainingSec(120);
-    if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
-    musicIntervalRef.current = setInterval(() => {
-      setMusicRemainingSec((prev) => {
-        if (prev <= 1) {
-          if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
   };
+
+  // Pre-unlock audio on any first interaction on the Stage tab (and auto-start if blocked on PODIUM)
+  useEffect(() => {
+    const onFirstGesture = () => {
+      soundEngine.unlock();
+      if (state?.phase === "PODIUM" && audioBlocked) {
+        startTwoMinuteBacksound();
+      }
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { passive: true });
+    window.addEventListener("keydown", onFirstGesture, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", onFirstGesture);
+      window.removeEventListener("keydown", onFirstGesture);
+    };
+  }, [state?.phase, audioBlocked]);
 
   useEffect(() => {
     return () => {
@@ -778,6 +794,20 @@ function StageViewInner({ pin }: { pin: string }) {
           )}
         </AnimatePresence>
       </section>
+
+      {/* Prominent Autoplay Unlock Banner if browser blocked Podium MP3 */}
+      {state.phase === "PODIUM" && audioBlocked && (
+        <div className="fixed bottom-6 inset-x-0 flex justify-center z-40 px-4">
+          <button
+            type="button"
+            onClick={startTwoMinuteBacksound}
+            className="px-6 py-3.5 rounded-md lux-gold-gradient text-[#06080D] font-display font-bold text-sm uppercase tracking-[0.16em] inline-flex items-center gap-2.5 shadow-[0_12px_40px_rgba(212,175,55,0.5)] animate-bounce cursor-pointer"
+          >
+            <Music className="w-4 h-4" />
+            <span>Klik di Sini untuk Putar Backsound Podium (2:00)</span>
+          </button>
+        </div>
+      )}
     </main>
   );
 }

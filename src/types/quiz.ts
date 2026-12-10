@@ -55,6 +55,7 @@ export interface QuizSettings {
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   showScoreImmediately: boolean; // For SELF_PACED mode
+  questionTimeSec?: number; // Single global timer per question (seconds, default 10)
   selfPacedTotalTimeSec?: number; // Optional global timer for SELF_PACED
   customPin?: string; // Optional 6-digit custom PIN set by Admin
   accessCode?: string; // Mandatory Validator Code given by Admin to visitors (auto-generated if omitted)
@@ -84,6 +85,7 @@ export interface RoomMeta {
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   showScoreImmediately: boolean;
+  questionTimeSec: number;
   selfPacedTotalTimeSec?: number;
   locked: boolean;
   phase: RoomPhase;
@@ -153,6 +155,7 @@ export interface RoomPublicState {
   recentPlayers?: Array<{ id: string; name: string; unit?: string }>;
   /** All questions (stripped of answers) for SELF_PACED mode */
   selfPacedQuestions?: PublicQuestion[];
+  questionTimeSec?: number;
   selfPacedTotalTimeSec?: number;
   showScoreImmediately?: boolean;
   shuffleQuestions?: boolean;
