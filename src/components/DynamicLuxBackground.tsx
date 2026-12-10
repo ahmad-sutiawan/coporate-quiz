@@ -70,12 +70,19 @@ export function DynamicLuxBackground({
     window.addEventListener("mousemove", onMouseMove, { passive: true });
 
     let t = 0;
-    const render = () => {
+    let lastFrame = 0;
+    const render = (now = 0) => {
       if (document.hidden) {
         if (!reducedMotion) animId = requestAnimationFrame(render);
         return;
       }
-      t += reducedMotion ? 0.002 : 0.008;
+      // Smooth 30fps cap keeps ambient motion silky while freeing GPU for 120fps scrolling
+      if (now - lastFrame < 33 && lastFrame !== 0) {
+        if (!reducedMotion) animId = requestAnimationFrame(render);
+        return;
+      }
+      lastFrame = now;
+      t += reducedMotion ? 0.004 : 0.014;
       mouse.x += (mouse.tx - mouse.x) * 0.04;
       mouse.y += (mouse.ty - mouse.y) * 0.04;
 

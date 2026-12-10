@@ -56,7 +56,7 @@ export default function VisitorGatePage() {
   };
 
   return (
-    <main className="min-h-[100dvh] relative flex flex-col justify-between overflow-hidden">
+    <main className="min-h-[100dvh] relative flex flex-col justify-between overflow-x-clip">
       <DynamicLuxBackground theme="OBSIDIAN_GOLD" intensity="subtle" />
 
       {/* Minimalist Executive Header */}
