@@ -65,7 +65,8 @@ export interface HostActionInput {
     | "LOCK_ROOM"
     | "UNLOCK_ROOM"
     | "KICK_PLAYER"
-    | "END_QUIZ";
+    | "END_QUIZ"
+    | "RESTART_ROOM";
   questionIndex?: number;
   playerId?: string;
 }

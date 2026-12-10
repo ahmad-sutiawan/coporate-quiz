@@ -697,6 +697,26 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
         meta.phaseEndsAt = 0;
         meta.version += 1;
         break;
+
+      case "RESTART_ROOM":
+        this.db.transaction(() => {
+          this.db.prepare("DELETE FROM answers WHERE pin = ?").run(input.pin);
+          this.db.prepare("DELETE FROM distributions WHERE pin = ?").run(input.pin);
+          this.db
+            .prepare(
+              `UPDATE players
+               SET score = 0, correct_count = 0, answered_count = 0, streak = 0, total_response_ms = 0, tab_switches = 0
+               WHERE pin = ?`
+            )
+            .run(input.pin);
+        })();
+        meta.phase = "LOBBY";
+        meta.locked = false;
+        meta.currentQuestionIndex = -1;
+        meta.phaseStartedAt = now;
+        meta.phaseEndsAt = 0;
+        meta.version += 1;
+        break;
     }
 
     this.db.prepare("UPDATE rooms SET meta_json = ? WHERE pin = ?").run(JSON.stringify(meta), input.pin);

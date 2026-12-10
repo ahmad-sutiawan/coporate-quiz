@@ -161,6 +161,17 @@ function PlayRoomInner({ pin }: { pin: string }) {
     questionOpenedAtRef.current = Date.now();
   }, [state?.currentQuestionIndex, selfPacedCursor]);
 
+  // Reset local participant progress cleanly whenever Host restarts the session back to LOBBY
+  useEffect(() => {
+    if (state?.phase === "LOBBY") {
+      setSubmittedQuestions({});
+      setSelfPacedCursor(0);
+      setElapsedQuizMs(0);
+      setQuickToast(null);
+      quizStartedLocalRef.current = null;
+    }
+  }, [state?.phase, state?.version]);
+
   useEffect(() => {
     if (!state || state.phase !== "QUESTION") {
       setRemainingSec(0);

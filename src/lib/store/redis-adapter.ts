@@ -36,6 +36,7 @@ import type {
 interface RedisDriver {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
+  del(key: string): Promise<void>;
   hget(key: string, field: string): Promise<string | null>;
   hset(key: string, field: string, value: string): Promise<void>;
   hsetnx(key: string, field: string, value: string): Promise<number>;
@@ -72,6 +73,9 @@ function createUpstashDriver(): RedisDriver {
     },
     async set(key, value, ttlSeconds) {
       await client.set(key, value, { ex: ttlSeconds });
+    },
+    async del(key) {
+      await client.del(key);
     },
     async hget(key, field) {
       return toStr(await client.hget(key, field));
@@ -158,6 +162,9 @@ function createIORedisDriver(): RedisDriver {
     },
     async set(key, value, ttlSeconds) {
       await client.set(key, value, "EX", ttlSeconds);
+    },
+    async del(key) {
+      await client.del(key);
     },
     async hget(key, field) {
       return await client.hget(key, field);
@@ -755,6 +762,36 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
         meta.phaseEndsAt = 0;
         meta.version += 1;
         break;
+
+      case "RESTART_ROOM": {
+        const delOps: Promise<unknown>[] = [];
+        for (let idx = 0; idx < meta.totalQuestions; idx++) {
+          delOps.push(this.redis.del(kAns(input.pin, idx)));
+          delOps.push(this.redis.del(kDist(input.pin, idx)));
+        }
+        const allPlayers = await this.redis.hgetall(kPlayers(input.pin));
+        for (const [pid, raw] of Object.entries(allPlayers)) {
+          const p = JSON.parse(raw) as PlayerRecord;
+          p.score = 0;
+          p.correctCount = 0;
+          p.answeredCount = 0;
+          p.streak = 0;
+          p.totalResponseMs = 0;
+          p.tabSwitches = 0;
+          delOps.push(this.redis.hset(kPlayers(input.pin), pid, JSON.stringify(p)));
+          if (!p.kicked) {
+            delOps.push(this.redis.zadd(kScores(input.pin), 0, pid));
+          }
+        }
+        await Promise.all(delOps);
+        meta.phase = "LOBBY";
+        meta.locked = false;
+        meta.currentQuestionIndex = -1;
+        meta.phaseStartedAt = now;
+        meta.phaseEndsAt = 0;
+        meta.version += 1;
+        break;
+      }
     }
 
     await this.redis.set(kMeta(input.pin), JSON.stringify(meta), ROOM_TTL_SECONDS);

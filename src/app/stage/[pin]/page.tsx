@@ -97,14 +97,16 @@ function StageViewInner({ pin }: { pin: string }) {
     const phaseKey = `${state.phase}:${state.currentQuestionIndex}`;
     if (prevPhaseRef.current !== phaseKey) {
       prevPhaseRef.current = phaseKey;
-      if (state.phase === "QUESTION") {
+      if (state.phase === "LOBBY" || state.phase === "QUESTION") {
         soundEngine.stopPodiumBacksound();
         setMusicRemainingSec(0);
         if (confettiIntervalRef.current) {
           clearInterval(confettiIntervalRef.current);
           confettiIntervalRef.current = null;
         }
-        soundEngine.questionStart();
+        if (state.phase === "QUESTION") {
+          soundEngine.questionStart();
+        }
       } else if (state.phase === "REVEAL") {
         soundEngine.reveal();
       } else if (state.phase === "PODIUM") {

@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -12,9 +13,11 @@ import {
   FileSpreadsheet,
   Flag,
   KeyRound,
+  Layers,
   Lock,
   Monitor,
   Play,
+  RotateCcw,
   SkipForward,
   Unlock,
   UserX,
@@ -40,6 +43,7 @@ interface HostDashboardData {
 
 export default function HostControllerPage({ params }: { params: Promise<{ pin: string }> }) {
   const { pin } = use(params);
+  const router = useRouter();
   const [hostToken, setHostToken] = useState<string | null>(null);
   const [data, setData] = useState<HostDashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +97,15 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
 
   const sendAction = useCallback(
     async (
-      action: "START_QUIZ" | "NEXT_PHASE" | "JUMP_QUESTION" | "LOCK_ROOM" | "UNLOCK_ROOM" | "KICK_PLAYER" | "END_QUIZ",
+      action:
+        | "START_QUIZ"
+        | "NEXT_PHASE"
+        | "JUMP_QUESTION"
+        | "LOCK_ROOM"
+        | "UNLOCK_ROOM"
+        | "KICK_PLAYER"
+        | "END_QUIZ"
+        | "RESTART_ROOM",
       extra?: { questionIndex?: number; playerId?: string }
     ) => {
       if (busy) return;
@@ -157,6 +169,39 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleRestartRoom = async () => {
+    const confirmed = window.confirm(
+      "Mulai ulang sesi ini dari awal?\n\nSemua jawaban & skor akan di-reset ke 0 dan sesi kembali ke Lobby (pastikan Anda sudah mengunduh laporan Excel terlebih dahulu jika diperlukan)."
+    );
+    if (!confirmed) return;
+    await sendAction("RESTART_ROOM");
+  };
+
+  const handleReuseInStudio = () => {
+    if (!data) return;
+    const draftPkg = {
+      version: "1.0" as const,
+      title: data.state.title,
+      subtitle: data.state.subtitle,
+      organization: data.state.organization,
+      logoDataUrl: data.state.logoDataUrl,
+      settings: {
+        mode: data.state.mode,
+        theme: data.state.theme,
+        accessPolicy: data.state.accessPolicy,
+        requireUnit: data.state.requireUnit,
+        shuffleQuestions: Boolean(data.state.shuffleQuestions),
+        shuffleOptions: Boolean(data.state.shuffleOptions),
+        showScoreImmediately: data.state.showScoreImmediately ?? true,
+        selfPacedTotalTimeSec: data.state.selfPacedTotalTimeSec,
+        whitelist: [],
+      },
+      questions: data.questions,
+    };
+    localStorage.setItem("bps_quiz_studio_draft_v1", JSON.stringify(draftPkg));
+    router.push("/studio");
   };
 
   const copyInvitePackage = () => {
@@ -386,26 +431,50 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                 <span>{primaryActionLabel}</span>
               </LuxButton>
             ) : (
-              <div className="flex flex-wrap gap-3">
-                <LuxButton
-                  type="button"
-                  disabled={exporting}
-                  onClick={() => handleExport("xlsx")}
-                  className="flex-1 py-4 px-6 text-xs uppercase tracking-[0.14em]"
-                >
-                  <FileSpreadsheet className="w-4 h-4" />
-                  <span>{exporting ? "Menyiapkan Excel..." : "Unduh Laporan Lengkap (.XLSX — 3 Sheet)"}</span>
-                </LuxButton>
-                <LuxButton
-                  type="button"
-                  variant="outline"
-                  disabled={exporting}
-                  onClick={() => handleExport("csv")}
-                  className="py-4 px-5 text-xs uppercase tracking-[0.14em]"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>CSV</span>
-                </LuxButton>
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-3">
+                  <LuxButton
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => handleExport("xlsx")}
+                    className="flex-1 py-4 px-6 text-xs uppercase tracking-[0.14em]"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" />
+                    <span>{exporting ? "Menyiapkan Excel..." : "Unduh Laporan Lengkap (.XLSX — 3 Sheet)"}</span>
+                  </LuxButton>
+                  <LuxButton
+                    type="button"
+                    variant="outline"
+                    disabled={exporting}
+                    onClick={() => handleExport("csv")}
+                    className="py-4 px-5 text-xs uppercase tracking-[0.14em]"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>CSV</span>
+                  </LuxButton>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3 pt-1">
+                  <LuxButton
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={handleRestartRoom}
+                    className="py-3.5 px-5 text-xs uppercase tracking-[0.14em] border-[#D4AF37]/50 text-[#F3DC94]"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Mulai Ulang Sesi Ini (Reset Skor)</span>
+                  </LuxButton>
+                  <LuxButton
+                    type="button"
+                    variant="ghost"
+                    onClick={handleReuseInStudio}
+                    className="py-3.5 px-5 text-xs uppercase tracking-[0.14em]"
+                  >
+                    <Layers className="w-4 h-4 text-[#D4AF37]" />
+                    <span>Gunakan Ulang / Edit di Studio</span>
+                  </LuxButton>
+                </div>
               </div>
             )}
           </LuxCard>

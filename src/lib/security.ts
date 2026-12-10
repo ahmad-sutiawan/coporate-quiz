@@ -313,6 +313,7 @@ export const HostActionBodySchema = z.object({
     "UNLOCK_ROOM",
     "KICK_PLAYER",
     "END_QUIZ",
+    "RESTART_ROOM",
   ]),
   questionIndex: z.number().int().min(0).max(100).optional(),
   playerId: z.string().max(64).optional(),

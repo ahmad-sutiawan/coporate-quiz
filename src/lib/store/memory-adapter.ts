@@ -562,6 +562,25 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
         meta.phaseEndsAt = 0;
         meta.version += 1;
         break;
+
+      case "RESTART_ROOM":
+        room.answers.clear();
+        room.distributions.clear();
+        for (const p of room.players.values()) {
+          p.score = 0;
+          p.correctCount = 0;
+          p.answeredCount = 0;
+          p.streak = 0;
+          p.totalResponseMs = 0;
+          p.tabSwitches = 0;
+        }
+        meta.phase = "LOBBY";
+        meta.locked = false;
+        meta.currentQuestionIndex = -1;
+        meta.phaseStartedAt = now;
+        meta.phaseEndsAt = 0;
+        meta.version += 1;
+        break;
     }
 
     const state = this.buildPublicState(room);
