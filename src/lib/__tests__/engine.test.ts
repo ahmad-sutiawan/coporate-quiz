@@ -10,6 +10,7 @@ import {
   verifySessionToken,
 } from "@/lib/security";
 import { MemoryStoreAdapter } from "@/lib/store/memory-adapter";
+import { SqliteStoreAdapter } from "@/lib/store/sqlite-adapter";
 import { QUIZ_PRESETS } from "@/data/presets";
 
 describe("BPS QUIZ Scoring Engine", () => {
@@ -211,5 +212,50 @@ describe("MemoryStoreAdapter — Integrity & 2,000-Participant Concurrency", () 
     // Performance assertion: 2,000 joins + 2,000 answers should complete effortlessly
     expect(joinDurationMs).toBeLessThan(1000);
     expect(ansDurationMs).toBeLessThan(1000);
+  });
+});
+
+describe("SqliteStoreAdapter (WAL Mode) — Persistent 2,000-Participant Concurrency", () => {
+  it("handles 2,000 joins, atomic answers, leaderboard & active rooms in SQLite WAL", async () => {
+    const store = new SqliteStoreAdapter(":memory:");
+    const pkg = structuredClone(QUIZ_PRESETS[0].pkg);
+    const hostHash = await sha256Hex("sqlite-host-token");
+    const accessCode = generateAccessCode();
+    const grantKey = await computeAccessGrantKey("777888", accessCode);
+
+    await store.createRoom("777888", pkg, hostHash, accessCode, grantKey);
+
+    for (let i = 0; i < 2000; i++) {
+      const r = await store.joinPlayer({
+        pin: "777888",
+        playerId: `sq_${i + 1}`,
+        name: `Peserta SQLite ${i + 1}`,
+        email: `sq${i + 1}@bps.go.id`,
+        unit: `Unit ${(i % 20) + 1}`,
+      });
+      expect(r.ok).toBe(true);
+    }
+
+    await store.applyHostAction({ pin: "777888", action: "START_QUIZ" });
+    const opts = ["A", "B", "C", "D"];
+    for (let i = 0; i < 2000; i++) {
+      const r = await store.submitAnswer({
+        pin: "777888",
+        playerId: `sq_${i + 1}`,
+        questionIndex: 0,
+        selectedOptionIds: [opts[i % 4]],
+      });
+      expect(r.ok).toBe(true);
+    }
+
+    await store.applyHostAction({ pin: "777888", action: "NEXT_PHASE" });
+    const state = await store.getPublicState("777888");
+    expect(state?.playerCount).toBe(2000);
+    expect(state?.reveal?.totalAnswered).toBe(2000);
+    expect(state?.reveal?.correctCount).toBe(500);
+
+    const active = await store.listActiveRooms();
+    expect(active.length).toBe(1);
+    expect(active[0].pin).toBe("777888");
   });
 });

@@ -70,7 +70,7 @@ export interface HostActionInput {
 }
 
 export interface QuizStoreAdapter {
-  readonly adapterName: "upstash-redis" | "ioredis" | "memory";
+  readonly adapterName: "upstash-redis" | "ioredis" | "sqlite" | "memory";
 
   createRoom(
     pin: string,

@@ -8,14 +8,13 @@ services:
     environment:
       - NODE_ENV=production
       - RUNTIME_MODE=vps
+      - SQLITE_PATH=/app/data/bps-quiz.sqlite
       - QUIZ_SIGNING_SECRET=${QUIZ_SIGNING_SECRET:-bps-quiz-vps-secret-change-me}
-      - HOST_MASTER_PASSCODE=${HOST_MASTER_PASSCODE:-}
-      - REDIS_URL=redis://redis:6379
-    depends_on:
-      - redis
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-BPSQuiz2026!}
+    volumes:
+      - bps_quiz_data:/app/data
     restart: unless-stopped
 
-  redis:
-    image: redis:7-alpine
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
-    restart: unless-stopped
+volumes:
+  bps_quiz_data:
