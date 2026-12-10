@@ -402,7 +402,12 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     // Update player totals
     player.score += evalResult.pointsEarned;
     player.answeredCount += 1;
-    player.totalResponseMs += responseMs;
+    // In SELF_PACED mode, totalResponseMs records true wall-clock time from Quiz Start -> Finish
+    if (room.meta.mode === "SELF_PACED") {
+      player.totalResponseMs = Math.max(500, now - room.meta.phaseStartedAt);
+    } else {
+      player.totalResponseMs += responseMs;
+    }
     if (q.type !== "POLL") {
       if (evalResult.isCorrect) player.correctCount += 1;
       player.streak = evalResult.newStreak;
@@ -574,6 +579,8 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
           p.totalResponseMs = 0;
           p.tabSwitches = 0;
         }
+        meta.mode = "SELF_PACED";
+        meta.selfPacedTotalTimeSec = undefined;
         meta.phase = "LOBBY";
         meta.locked = false;
         meta.currentQuestionIndex = -1;

@@ -548,7 +548,10 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     }
     player.score += evalResult.pointsEarned;
     player.answeredCount += 1;
-    player.totalResponseMs += responseMs;
+    player.totalResponseMs =
+      meta.mode === "SELF_PACED"
+        ? Math.max(500, now - meta.phaseStartedAt)
+        : player.totalResponseMs + responseMs;
     if (q.type !== "POLL") {
       if (evalResult.isCorrect) player.correctCount += 1;
       player.streak = evalResult.newStreak;
@@ -784,6 +787,8 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
           }
         }
         await Promise.all(delOps);
+        meta.mode = "SELF_PACED";
+        meta.selfPacedTotalTimeSec = undefined;
         meta.phase = "LOBBY";
         meta.locked = false;
         meta.currentQuestionIndex = -1;

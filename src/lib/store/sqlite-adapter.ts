@@ -528,19 +528,23 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       const nextTabs = Math.max(player.tabSwitches, input.tabSwitches ?? 0);
       const nextCorrect = player.correctCount + (q.type !== "POLL" && evalResult.isCorrect ? 1 : 0);
       const nextStreak = q.type !== "POLL" ? evalResult.newStreak : player.streak;
+      const nextTotalMs =
+        room.meta.mode === "SELF_PACED"
+          ? Math.max(500, now - room.meta.phaseStartedAt)
+          : player.totalResponseMs + responseMs;
 
       this.db
         .prepare(
           `UPDATE players
            SET score = score + ?, correct_count = ?, answered_count = answered_count + 1,
-               streak = ?, total_response_ms = total_response_ms + ?, tab_switches = ?
+               streak = ?, total_response_ms = ?, tab_switches = ?
            WHERE pin = ? AND id = ?`
         )
         .run(
           evalResult.pointsEarned,
           nextCorrect,
           nextStreak,
-          responseMs,
+          nextTotalMs,
           nextTabs,
           input.pin,
           player.id
@@ -710,6 +714,8 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
             )
             .run(input.pin);
         })();
+        meta.mode = "SELF_PACED";
+        meta.selfPacedTotalTimeSec = undefined;
         meta.phase = "LOBBY";
         meta.locked = false;
         meta.currentQuestionIndex = -1;

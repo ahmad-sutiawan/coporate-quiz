@@ -85,16 +85,9 @@ export function evaluateAnswer(input: ScoreEvaluationInput): ScoreEvaluationResu
     };
   }
 
-  const maxMs = Math.max(question.timeLimitSec * 1000, 1000);
-  const clampedMs = Math.max(0, Math.min(responseMs, maxMs));
-  const speedRatio = 1 - clampedMs / maxMs; // 1.0 = instant, 0.0 = last millisecond
-
-  const basePortion = question.points * 0.5;
-  const speedPortion = question.points * 0.5 * speedRatio;
   const newStreak = isCorrect ? currentStreak + 1 : 0;
-  const streakBonus = isCorrect && newStreak >= 2 ? Math.min((newStreak - 1) * 50, 200) : 0;
-
-  const pointsEarned = Math.round((basePortion + speedPortion) * accuracyRatio + streakBonus);
+  // Clean deterministic points per question; fastest total completion time breaks ties cleanly
+  const pointsEarned = Math.round(question.points * accuracyRatio);
 
   return {
     isCorrect,

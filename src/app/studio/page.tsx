@@ -74,6 +74,9 @@ function StudioInner() {
       try {
         const parsed = JSON.parse(saved) as QuizPackage;
         if (parsed?.questions?.length) {
+          // Ensure saved drafts always use the seamless continuous auto-advance flow
+          parsed.settings.mode = "SELF_PACED";
+          parsed.settings.selfPacedTotalTimeSec = undefined;
           setPkg(parsed);
           setWhitelistText((parsed.settings.whitelist ?? []).join("\n"));
         }
@@ -250,6 +253,8 @@ function StudioInner() {
         })),
         settings: {
           ...pkg.settings,
+          mode: "SELF_PACED",
+          selfPacedTotalTimeSec: undefined,
           customPin: pkg.settings.customPin?.trim() || undefined,
           whitelist,
         },
@@ -400,20 +405,10 @@ function StudioInner() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Mode Sesi</label>
-                <select
-                  value={pkg.settings.mode}
-                  onChange={(e) =>
-                    setPkg((p) => ({
-                      ...p,
-                      settings: { ...p.settings, mode: e.target.value as "LIVE" | "SELF_PACED" },
-                    }))
-                  }
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#090B10] border border-[var(--border-hairline)] text-xs font-semibold"
-                >
-                  <option value="SELF_PACED">Langsung Lanjut (Tanpa Timer Tunggu)</option>
-                  <option value="LIVE">Live Host-Led (Dikontrol Host per Soal)</option>
-                </select>
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Alur Kuis</label>
+                <div className="w-full px-3 py-2.5 rounded-md bg-[#090B10] border border-[#D4AF37]/30 text-xs font-semibold text-[#F3DC94]">
+                  Langsung Lanjut (Timer Total Start → Finish)
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Tema Visual</label>
@@ -603,17 +598,6 @@ function StudioInner() {
                   </div>
 
                   <div className="flex items-center gap-2 text-xs">
-                    <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-                      <span>Waktu (dtk)</span>
-                      <input
-                        type="number"
-                        min={5}
-                        max={180}
-                        value={q.timeLimitSec}
-                        onChange={(e) => updateQuestion(qIdx, { timeLimitSec: Number(e.target.value) || 20 })}
-                        className="w-16 px-2 py-1 rounded-lg bg-[#090B10] border border-[var(--border-hairline)] font-mono-num text-center"
-                      />
-                    </label>
                     <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
                       <span>Poin</span>
                       <select

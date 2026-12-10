@@ -16,24 +16,26 @@ import { QUIZ_PRESETS } from "@/data/presets";
 describe("BPS QUIZ Scoring Engine", () => {
   const sampleQuestions = QUIZ_PRESETS[0].pkg.questions;
 
-  it("awards base + speed + streak bonus for MULTIPLE_CHOICE", () => {
-    const q = sampleQuestions[0]; // B is correct, 1000 pts, 20s
+  it("awards full deterministic points for MULTIPLE_CHOICE (fastest total time breaks ties)", () => {
+    const q = sampleQuestions[0]; // B is correct, 1000 pts
     const fast = evaluateAnswer({
       question: q,
       selectedOptionIds: ["B"],
       responseMs: 1000,
       currentStreak: 2,
     });
-    const slow = evaluateAnswer({
+    const wrong = evaluateAnswer({
       question: q,
-      selectedOptionIds: ["B"],
-      responseMs: 18000,
-      currentStreak: 0,
+      selectedOptionIds: ["A"],
+      responseMs: 1000,
+      currentStreak: 2,
     });
     expect(fast.isCorrect).toBe(true);
-    expect(slow.isCorrect).toBe(true);
-    expect(fast.pointsEarned).toBeGreaterThan(slow.pointsEarned);
+    expect(fast.pointsEarned).toBe(1000);
     expect(fast.newStreak).toBe(3);
+    expect(wrong.isCorrect).toBe(false);
+    expect(wrong.pointsEarned).toBe(0);
+    expect(wrong.newStreak).toBe(0);
   });
 
   it("supports partial credit for MULTI_SELECT and rejects wrong extras", () => {

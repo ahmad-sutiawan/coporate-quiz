@@ -281,23 +281,25 @@ function PlayRoomInner({ pin }: { pin: string }) {
     remainingSec === 0 &&
     serverNowSnapshot >= state.phaseEndsAt;
 
-  // Live upward stopwatch for SELF_PACED mode — tracks total time from start until all questions done
+  // Live upward stopwatch synced to Quiz Start -> Finish (total elapsed time)
   useEffect(() => {
     if (!state || state.mode !== "SELF_PACED" || state.phase !== "QUESTION" || allSelfPacedCompleted) {
       return;
     }
-    if (quizStartedLocalRef.current === null) {
-      // Resume from recorded server time if participant refreshed mid-quiz
-      const alreadyRecorded = personal?.player.totalResponseMs ?? 0;
-      quizStartedLocalRef.current = Date.now() - alreadyRecorded;
-    }
-    const id = setInterval(() => {
-      if (quizStartedLocalRef.current !== null) {
+    const tick = () => {
+      if (state.phaseStartedAt > 0) {
+        setElapsedQuizMs(Math.max(0, getServerNow() - state.phaseStartedAt));
+      } else {
+        if (quizStartedLocalRef.current === null) {
+          quizStartedLocalRef.current = Date.now() - (personal?.player.totalResponseMs ?? 0);
+        }
         setElapsedQuizMs(Math.max(0, Date.now() - quizStartedLocalRef.current));
       }
-    }, 100);
+    };
+    tick();
+    const id = setInterval(tick, 100);
     return () => clearInterval(id);
-  }, [state, allSelfPacedCompleted, personal?.player.totalResponseMs]);
+  }, [state, allSelfPacedCompleted, getServerNow, personal?.player.totalResponseMs]);
 
   // On reconnect in SELF_PACED mode, automatically jump cursor to first unanswered question
   useEffect(() => {
@@ -359,7 +361,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
             if (nextIdx >= 0) {
               setSelfPacedCursor(nextIdx);
             }
-          }, 550);
+          }, 350);
         }
       }
     } finally {
