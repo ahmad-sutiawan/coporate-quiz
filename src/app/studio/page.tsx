@@ -194,6 +194,45 @@ function StudioInner() {
 
   const handleLaunchRoom = async () => {
     setErrorMsg(null);
+
+    // Pre-flight business logic validation before calling API
+    if (!pkg.title.trim() || pkg.title.trim().length < 2) {
+      setErrorMsg("Judul Kuis wajib diisi (minimal 2 karakter).");
+      return;
+    }
+    if (pkg.settings.customPin && !/^\d{6}$/.test(pkg.settings.customPin.trim())) {
+      setErrorMsg("Custom PIN harus tepat 6 digit angka (atau kosongkan untuk auto-generate).");
+      return;
+    }
+    for (let i = 0; i < pkg.questions.length; i++) {
+      const q = pkg.questions[i];
+      if (!q.prompt.trim() || q.prompt.trim().length < 3) {
+        setErrorMsg(`Soal #${i + 1}: Teks pertanyaan wajib diisi.`);
+        return;
+      }
+      if (q.type === "SHORT_TEXT") {
+        const validTexts = (q.acceptedTexts ?? []).map((t) => t.trim()).filter(Boolean);
+        if (validTexts.length === 0) {
+          setErrorMsg(`Soal #${i + 1}: Isian Singkat wajib memiliki minimal 1 kunci jawaban.`);
+          return;
+        }
+      } else {
+        const filledOpts = q.options.filter((o) => o.text.trim().length > 0);
+        if (filledOpts.length < 2) {
+          setErrorMsg(`Soal #${i + 1}: Minimal 2 opsi jawaban harus terisi.`);
+          return;
+        }
+        if (q.type !== "POLL") {
+          const filledIds = new Set(filledOpts.map((o) => o.id));
+          const hasValidKey = q.correctOptionIds.some((id) => filledIds.has(id));
+          if (!hasValidKey) {
+            setErrorMsg(`Soal #${i + 1}: Pilih minimal 1 jawaban benar pada opsi yang sudah terisi.`);
+            return;
+          }
+        }
+      }
+    }
+
     setLaunching(true);
     try {
       const whitelist = whitelistText
@@ -203,8 +242,15 @@ function StudioInner() {
 
       const finalPackage: QuizPackage = {
         ...pkg,
+        questions: pkg.questions.map((q) => ({
+          ...q,
+          options: q.type === "SHORT_TEXT" ? [] : q.options.filter((o) => o.text.trim().length > 0),
+          acceptedTexts:
+            q.type === "SHORT_TEXT" ? (q.acceptedTexts ?? []).map((t) => t.trim()).filter(Boolean) : undefined,
+        })),
         settings: {
           ...pkg.settings,
+          customPin: pkg.settings.customPin?.trim() || undefined,
           whitelist,
         },
       };
@@ -422,6 +468,29 @@ function StudioInner() {
                   className="w-full lux-input px-3 py-2.5 text-xs font-mono-num uppercase"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                Custom PIN 6 Digit (Opsional)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={pkg.settings.customPin || ""}
+                onChange={(e) =>
+                  setPkg((p) => ({
+                    ...p,
+                    settings: {
+                      ...p.settings,
+                      customPin: e.target.value.replace(/\D/g, "").slice(0, 6),
+                    },
+                  }))
+                }
+                placeholder="Kosongkan untuk auto-generate 6 digit acak"
+                className="w-full lux-input px-3 py-2 text-xs font-mono-num tracking-[0.22em]"
+              />
             </div>
 
             <div className="flex flex-wrap gap-4 text-xs pt-1">

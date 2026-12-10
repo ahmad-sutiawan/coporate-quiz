@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyAdminRequest } from "@/lib/admin-auth";
 import { HostActionBodySchema, sha256Hex, verifySessionToken } from "@/lib/security";
 import { getQuizStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 async function authorizeHost(req: NextRequest, pin: string): Promise<boolean> {
+  // 1. Authenticated Admin Cookie always has authority over active rooms
+  const adminCheck = await verifyAdminRequest(req);
+  if (adminCheck.ok) return true;
+
+  // 2. Fallback: Room-scoped signed Host Bearer token
   const authHeader = req.headers.get("authorization");
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
   const session = await verifySessionToken(token);

@@ -193,17 +193,51 @@ export const QuestionOptionSchema = z.object({
   text: z.string().min(1).max(300),
 });
 
-export const QuestionSchema = z.object({
-  id: z.string().min(1).max(64),
-  type: z.enum(["MULTIPLE_CHOICE", "MULTI_SELECT", "TRUE_FALSE", "SHORT_TEXT", "POLL"]),
-  prompt: z.string().min(3).max(1200),
-  options: z.array(QuestionOptionSchema).max(6).default([]),
-  correctOptionIds: z.array(z.string()).max(6).default([]),
-  acceptedTexts: z.array(z.string().max(200)).max(20).optional(),
-  timeLimitSec: z.number().int().min(5).max(180).default(20),
-  points: z.number().int().min(0).max(5000).default(1000),
-  explanation: z.string().max(1000).optional(),
-});
+export const QuestionSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    type: z.enum(["MULTIPLE_CHOICE", "MULTI_SELECT", "TRUE_FALSE", "SHORT_TEXT", "POLL"]),
+    prompt: z.string().trim().min(3, "Pertanyaan minimal 3 karakter").max(1200),
+    options: z.array(QuestionOptionSchema).max(6).default([]),
+    correctOptionIds: z.array(z.string()).max(6).default([]),
+    acceptedTexts: z.array(z.string().trim().max(200)).max(20).optional(),
+    timeLimitSec: z.number().int().min(5).max(180).default(20),
+    points: z.number().int().min(0).max(5000).default(1000),
+    explanation: z.string().max(1000).optional(),
+  })
+  .superRefine((q, ctx) => {
+    if (q.type === "SHORT_TEXT") {
+      const validTexts = (q.acceptedTexts ?? []).map((t) => t.trim()).filter(Boolean);
+      if (validTexts.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Soal Isian Singkat wajib memiliki minimal 1 kunci jawaban.",
+          path: ["acceptedTexts"],
+        });
+      }
+      return;
+    }
+
+    if (q.options.length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Soal pilihan wajib memiliki minimal 2 opsi jawaban.",
+        path: ["options"],
+      });
+    }
+
+    if (q.type !== "POLL") {
+      const optionIds = new Set(q.options.map((o) => o.id));
+      const validCorrect = q.correctOptionIds.filter((id) => optionIds.has(id));
+      if (validCorrect.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Wajib menentukan minimal 1 jawaban benar pada opsi yang tersedia.",
+          path: ["correctOptionIds"],
+        });
+      }
+    }
+  });
 
 export const QuizPackageSchema = z.object({
   version: z.literal("1.0").default("1.0"),
@@ -227,6 +261,11 @@ export const QuizPackageSchema = z.object({
     shuffleOptions: z.boolean().default(false),
     showScoreImmediately: z.boolean().default(true),
     selfPacedTotalTimeSec: z.number().int().min(30).max(7200).optional(),
+    customPin: z
+      .string()
+      .regex(/^\d{6}$/, "Custom PIN harus tepat 6 digit angka")
+      .optional()
+      .or(z.literal("")),
     accessCode: z.string().max(32).optional(),
     whitelist: z.array(z.string().max(100)).max(5000).default([]),
   }),
@@ -239,9 +278,10 @@ export const CreateRoomBodySchema = z.object({
 });
 
 export const JoinRoomBodySchema = z.object({
-  name: z.string().min(2).max(60),
-  unit: z.string().max(80).optional(),
-  identifier: z.string().max(80).optional(),
+  name: z.string().trim().min(2, "Nama minimal 2 karakter").max(60),
+  email: z.string().trim().email("Format email tidak valid").max(120),
+  unit: z.string().trim().max(80).optional(),
+  identifier: z.string().trim().max(80).optional(),
   accessCode: z.string().max(32).optional(),
   accessGrantKey: z.string().max(64).optional(),
 });

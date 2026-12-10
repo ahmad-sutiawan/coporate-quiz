@@ -13,6 +13,7 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  Mail,
   Send,
   ShieldCheck,
   Trophy,
@@ -32,6 +33,23 @@ const OPTION_ACCENTS = [
   "border-l-rose-400",
   "border-l-teal-400",
 ];
+
+function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
+  const arr = [...items];
+  let seed = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    seed ^= seedStr.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  for (let i = arr.length - 1; i > 0; i--) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    const j = Math.abs(seed) % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 function PlayRoomInner({ pin }: { pin: string }) {
   const searchParams = useSearchParams();
@@ -67,6 +85,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
   // Join form & player auth state
   const [playerToken, setPlayerToken] = useState<string | null>(null);
   const [playerName, setPlayerName] = useState("");
+  const [playerEmail, setPlayerEmail] = useState("");
   const [playerUnit, setPlayerUnit] = useState("");
   const [playerIdentifier, setPlayerIdentifier] = useState("");
   const [joinLoading, setJoinLoading] = useState(false);
@@ -187,6 +206,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: playerName,
+          email: playerEmail.trim().toLowerCase(),
           unit: playerUnit || undefined,
           identifier: playerIdentifier || undefined,
           accessGrantKey: grantKey || undefined,
@@ -207,14 +227,32 @@ function PlayRoomInner({ pin }: { pin: string }) {
     }
   };
 
+  const orderedSelfPacedQuestions: PublicQuestion[] = useMemo(() => {
+    if (!state?.selfPacedQuestions) return [];
+    const seed = personal?.player.id || playerToken || pin;
+    let list = state.shuffleQuestions
+      ? deterministicShuffle(state.selfPacedQuestions, `${seed}:q`)
+      : state.selfPacedQuestions;
+    if (state.shuffleOptions) {
+      list = list.map((q) => ({
+        ...q,
+        options: q.options.length > 1 ? deterministicShuffle(q.options, `${seed}:opt:${q.id}`) : q.options,
+      }));
+    }
+    return list;
+  }, [state?.selfPacedQuestions, state?.shuffleQuestions, state?.shuffleOptions, personal?.player.id, playerToken, pin]);
+
   const activeQuestion: PublicQuestion | undefined = useMemo(() => {
     if (!state) return undefined;
     if (state.mode === "LIVE") return state.currentQuestion;
-    return state.selfPacedQuestions?.[selfPacedCursor];
-  }, [state, selfPacedCursor]);
+    return orderedSelfPacedQuestions[selfPacedCursor];
+  }, [state, orderedSelfPacedQuestions, selfPacedCursor]);
 
-  const activeQuestionIndex = state?.mode === "LIVE" ? state.currentQuestionIndex : selfPacedCursor;
+  const activeQuestionIndex =
+    state?.mode === "LIVE" ? state.currentQuestionIndex : (activeQuestion?.index ?? selfPacedCursor);
   const hasAnsweredCurrent = activeQuestionIndex >= 0 && Boolean(submittedQuestions[activeQuestionIndex]);
+  const isTimeUp =
+    state?.phase === "QUESTION" && state.phaseEndsAt > 0 && startsInMs === 0 && remainingSec === 0;
 
   const submitAnswer = async (overrideSelected?: string[]) => {
     if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent) return;
@@ -254,7 +292,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
   };
 
   const handleOptionClick = (optId: string) => {
-    if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0) return;
+    if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0 || isTimeUp) return;
     if (activeQuestion.type === "MULTI_SELECT") {
       setSelectedIds((prev) => (prev.includes(optId) ? prev.filter((x) => x !== optId) : [...prev, optId]));
     } else {
@@ -398,6 +436,25 @@ function PlayRoomInner({ pin }: { pin: string }) {
                   placeholder="Contoh: Budi Santoso"
                   className="w-full lux-input px-4 py-3 text-sm"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.15em] font-semibold text-[var(--text-secondary)] mb-1.5 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Email Peserta *</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  maxLength={120}
+                  value={playerEmail}
+                  onChange={(e) => setPlayerEmail(e.target.value)}
+                  placeholder="nama@bps.go.id"
+                  className="w-full lux-input px-4 py-3 text-sm"
+                />
+                <p className="text-[10.5px] text-[var(--text-secondary)] mt-1">
+                  Digunakan sebagai identitas unik &amp; pemulihan skor otomatis jika refresh.
+                </p>
               </div>
 
               {state.requireUnit && (
@@ -611,6 +668,14 @@ function PlayRoomInner({ pin }: { pin: string }) {
                         </div>
                       )}
                     </LuxCard>
+                  ) : isTimeUp ? (
+                    <LuxCard className="p-8 text-center space-y-3 border-amber-500/40">
+                      <Clock className="w-11 h-11 text-amber-400 mx-auto" />
+                      <h3 className="font-display text-lg font-bold text-amber-300">Waktu Menjawab Habis</h3>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Menunggu Host membuka pembahasan &amp; hasil skor...
+                      </p>
+                    </LuxCard>
                   ) : activeQuestion.type === "SHORT_TEXT" ? (
                     <form
                       onSubmit={(e) => {
@@ -684,9 +749,9 @@ function PlayRoomInner({ pin }: { pin: string }) {
                     </div>
                   )}
 
-                  {state.mode === "SELF_PACED" && state.selfPacedQuestions && (
+                  {state.mode === "SELF_PACED" && orderedSelfPacedQuestions.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-2 justify-center">
-                      {state.selfPacedQuestions.map((q, idx) => (
+                      {orderedSelfPacedQuestions.map((q, idx) => (
                         <button
                           key={q.id}
                           type="button"
@@ -694,7 +759,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
                           className={`w-9 h-9 rounded-sm font-mono-num text-xs font-bold border transition cursor-pointer ${
                             idx === selfPacedCursor
                               ? "border-[#D4AF37] bg-[#D4AF37] text-[#06080D]"
-                              : submittedQuestions[idx]
+                              : submittedQuestions[q.index]
                                 ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
                                 : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                           }`}
@@ -815,6 +880,35 @@ function PlayRoomInner({ pin }: { pin: string }) {
                         {personal.player.correctCount} / {state.totalQuestions}
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {state.phase === "PODIUM" && state.leaderboard && state.leaderboard.length > 0 && (
+                  <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5 text-left">
+                    <div className="text-[10.5px] uppercase tracking-[0.22em] text-[#D4AF37] font-semibold text-center">
+                      Top 3 Pemenang
+                    </div>
+                    {state.leaderboard.slice(0, 3).map((w) => (
+                      <div
+                        key={w.playerId}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border text-xs ${
+                          w.rank === 1
+                            ? "border-[#D4AF37]/60 bg-[#D4AF37]/10"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="font-mono-num font-bold text-[#F3DC94]">#{w.rank}</span>
+                          <div className="truncate">
+                            <div className="font-bold truncate">{w.name}</div>
+                            {w.unit && <div className="text-[10px] text-[var(--text-secondary)] truncate">{w.unit}</div>}
+                          </div>
+                        </div>
+                        <span className="font-mono-num font-bold text-[#F3DC94] shrink-0">
+                          {w.score.toLocaleString("id-ID")}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
 

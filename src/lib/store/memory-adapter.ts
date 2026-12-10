@@ -14,6 +14,7 @@ import {
   type SubmitAnswerResult,
 } from "@/lib/store/types";
 import type {
+  ActiveRoomSummary,
   AnswerRecord,
   LeaderboardEntry,
   PlayerPersonalState,
@@ -79,6 +80,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       rank: idx + 1,
       playerId: p.id,
       name: p.name,
+      email: p.email,
       unit: p.unit,
       identifier: p.identifier,
       score: p.score,
@@ -117,6 +119,8 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       answeredCount: currentAnsMap?.size ?? 0,
       showScoreImmediately: meta.showScoreImmediately,
       selfPacedTotalTimeSec: meta.selfPacedTotalTimeSec,
+      shuffleQuestions: meta.shuffleQuestions,
+      shuffleOptions: meta.shuffleOptions,
     };
 
     if (meta.phase === "LOBBY") {
@@ -241,20 +245,27 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       return { ok: false, status: 404, error: "Room dengan PIN tersebut tidak ditemukan atau sudah berakhir." };
     }
 
+    const normalizedEmail = input.email.trim().toLowerCase();
     const normalizedId = input.identifier?.trim().toLowerCase() || "";
 
     if (room.meta.accessPolicy === "WHITELIST") {
-      if (!normalizedId) {
-        return { ok: false, status: 403, error: "Sesi ini mewajibkan NIP / Email terdaftar." };
-      }
-      if (!room.whitelist.has(normalizedId)) {
-        return { ok: false, status: 403, error: "NIP / Email Anda tidak terdaftar dalam daftar peserta sesi ini." };
+      const emailAllowed = room.whitelist.has(normalizedEmail);
+      const idAllowed = normalizedId !== "" && room.whitelist.has(normalizedId);
+      if (!emailAllowed && !idAllowed) {
+        return {
+          ok: false,
+          status: 403,
+          error: "Email atau NIP Anda tidak terdaftar dalam daftar peserta (Whitelist) sesi ini.",
+        };
       }
     }
 
-    // Reconnect if same NIP/Email already joined
-    if (normalizedId && room.identifierToPlayerId.has(normalizedId)) {
-      const existingId = room.identifierToPlayerId.get(normalizedId)!;
+    // Reconnect if same Email (or same NIP) already joined — prevents duplicate entries
+    const existingId =
+      room.identifierToPlayerId.get(normalizedEmail) ||
+      (normalizedId ? room.identifierToPlayerId.get(normalizedId) : undefined);
+
+    if (existingId) {
       const existing = room.players.get(existingId);
       if (existing) {
         if (existing.kicked) {
@@ -271,6 +282,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     const player: PlayerRecord = {
       id: input.playerId,
       name: input.name,
+      email: normalizedEmail,
       unit: input.unit?.trim() || undefined,
       identifier: input.identifier?.trim() || undefined,
       score: 0,
@@ -283,6 +295,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     };
 
     room.players.set(player.id, player);
+    room.identifierToPlayerId.set(normalizedEmail, player.id);
     if (normalizedId) {
       room.identifierToPlayerId.set(normalizedId, player.id);
     }
@@ -563,6 +576,32 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
 
   async getQuestionsForHost(pin: string): Promise<Question[] | null> {
     return this.getRoom(pin)?.questions ?? null;
+  }
+
+  async listActiveRooms(): Promise<ActiveRoomSummary[]> {
+    this.sweepIfNeeded();
+    const now = Date.now();
+    const summaries: ActiveRoomSummary[] = [];
+    for (const room of this.rooms.values()) {
+      if (room.expiresAt <= now) continue;
+      let activeCount = 0;
+      for (const p of room.players.values()) {
+        if (!p.kicked) activeCount++;
+      }
+      summaries.push({
+        pin: room.meta.pin,
+        title: room.meta.title,
+        organization: room.meta.organization,
+        mode: room.meta.mode,
+        phase: room.meta.phase,
+        accessCode: room.meta.accessCode,
+        accessGrantKey: room.meta.accessGrantKey,
+        playerCount: activeCount,
+        totalQuestions: room.meta.totalQuestions,
+        createdAt: room.meta.createdAt,
+      });
+    }
+    return summaries.sort((a, b) => b.createdAt - a.createdAt);
   }
 
   async exportFullSession(pin: string): Promise<RoomExportData | null> {

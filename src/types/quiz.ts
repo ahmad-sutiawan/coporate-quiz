@@ -56,8 +56,9 @@ export interface QuizSettings {
   shuffleOptions: boolean;
   showScoreImmediately: boolean; // For SELF_PACED mode
   selfPacedTotalTimeSec?: number; // Optional global timer for SELF_PACED
+  customPin?: string; // Optional 6-digit custom PIN set by Admin
   accessCode?: string; // Mandatory Validator Code given by Admin to visitors (auto-generated if omitted)
-  whitelist: string[]; // Allowed NIPs / Emails when accessPolicy === "WHITELIST"
+  whitelist: string[]; // Allowed Emails / NIPs when accessPolicy === "WHITELIST"
 }
 
 export interface QuizPackage {
@@ -101,6 +102,7 @@ export interface LeaderboardEntry {
   rank: number;
   playerId: string;
   name: string;
+  email: string;
   unit?: string;
   identifier?: string;
   score: number;
@@ -152,13 +154,16 @@ export interface RoomPublicState {
   selfPacedQuestions?: PublicQuestion[];
   selfPacedTotalTimeSec?: number;
   showScoreImmediately?: boolean;
+  shuffleQuestions?: boolean;
+  shuffleOptions?: boolean;
 }
 
 export interface PlayerRecord {
   id: string;
   name: string;
+  email: string;
   unit?: string;
-  identifier?: string; // NIP / Email when WHITELIST or provided
+  identifier?: string; // Optional NIP / Employee ID
   score: number;
   correctCount: number;
   answeredCount: number;
@@ -197,6 +202,19 @@ export interface QuestionAnalytics {
   accuracyPercent: number;
   avgResponseMs: number;
   distribution: Record<string, number>;
+}
+
+export interface ActiveRoomSummary {
+  pin: string;
+  title: string;
+  organization: string;
+  mode: QuizMode;
+  phase: RoomPhase;
+  accessCode: string;
+  accessGrantKey: string;
+  playerCount: number;
+  totalQuestions: number;
+  createdAt: number;
 }
 
 export interface RoomExportData {

@@ -140,6 +140,7 @@ async function main() {
         },
         body: JSON.stringify({
           name: `Peserta ${i + 1}`,
+          email: `peserta${i + 1}@bps.go.id`,
           unit: `BPS Provinsi ${(i % 38) + 1}`,
           accessGrantKey,
         }),

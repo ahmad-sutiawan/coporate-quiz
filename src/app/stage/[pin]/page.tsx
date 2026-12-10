@@ -62,12 +62,29 @@ function StageViewInner({ pin }: { pin: string }) {
         soundEngine.reveal();
       } else if (state.phase === "PODIUM") {
         soundEngine.podiumFanfare();
+        // Multi-stage ballroom golden confetti cannons synced with 3rd -> 2nd -> 1st reveal
         confetti({
-          particleCount: 130,
-          spread: 85,
-          origin: { y: 0.55 },
-          colors: ["#D4AF37", "#F3DC94", "#FFFFFF", "#38BDF8"],
+          particleCount: 70,
+          angle: 60,
+          spread: 55,
+          origin: { x: 0.05, y: 0.72 },
+          colors: ["#D4AF37", "#F3DC94", "#FFFFFF"],
         });
+        confetti({
+          particleCount: 70,
+          angle: 120,
+          spread: 55,
+          origin: { x: 0.95, y: 0.72 },
+          colors: ["#D4AF37", "#F3DC94", "#38BDF8"],
+        });
+        setTimeout(() => {
+          confetti({
+            particleCount: 140,
+            spread: 100,
+            origin: { x: 0.5, y: 0.42 },
+            colors: ["#D4AF37", "#F7E4A3", "#FFFFFF", "#38BDF8"],
+          });
+        }, 1550);
       }
     }
   }, [state]);
@@ -418,90 +435,165 @@ function StageViewInner({ pin }: { pin: string }) {
             </motion.div>
           )}
 
-          {/* STAGE: PODIUM */}
+          {/* STAGE: PODIUM — Dramatic Sequential 3rd -> 2nd -> 1st Ceremony + Runner-Up List */}
           {state.phase === "PODIUM" && (
             <motion.div
               key="stage-podium"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="max-w-5xl w-full text-center space-y-10"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="max-w-6xl w-full text-center space-y-8"
             >
-              <div className="space-y-2">
-                <Crown className="w-14 h-14 text-[#D4AF37] mx-auto" />
-                <span className="text-xs uppercase tracking-[0.28em] text-[#D4AF37] font-bold">
+              <motion.div
+                initial={{ opacity: 0, y: -16 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="space-y-1.5"
+              >
+                <span className="text-xs uppercase tracking-[0.3em] text-[#D4AF37] font-bold">
                   Final Champions • {state.title}
                 </span>
                 <h2 className="font-editorial italic text-5xl lg:text-6xl font-bold lux-gold-text">
                   Podium Juara
                 </h2>
-              </div>
+              </motion.div>
 
-              <div className="grid md:grid-cols-3 gap-6 items-end pt-4">
+              {/* Staged Architectural Pedestals: 2nd (Left) | 1st (Center Tallest) | 3rd (Right) */}
+              <div className="grid md:grid-cols-3 gap-5 items-end pt-4 max-w-5xl mx-auto">
+                {/* 2nd Place (Silver) */}
                 {state.leaderboard?.[1] && (
                   <motion.div
-                    initial={{ opacity: 0, y: 40 }}
+                    initial={{ opacity: 0, y: 70 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 }}
-                    className="order-2 md:order-1"
+                    transition={{ delay: 0.95, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                    className="order-2 md:order-1 flex flex-col"
                   >
-                    <LuxCard className="p-7 border-slate-300/30">
-                      <div className="text-[11px] uppercase tracking-[0.22em] text-slate-300 font-bold">Juara 2</div>
-                      <div className="font-display text-2xl font-bold mt-2">{state.leaderboard[1].name}</div>
-                      <div className="text-xs text-[var(--text-secondary)] mt-1">
-                        {state.leaderboard[1].unit || "-"}
+                    <LuxCard className="p-6 border-slate-300/35 rounded-b-none">
+                      <span className="inline-block px-3 py-0.5 rounded-sm bg-slate-200/15 border border-slate-300/30 text-[10.5px] uppercase tracking-[0.22em] text-slate-200 font-bold">
+                        Juara 2
+                      </span>
+                      <div className="font-display text-2xl font-bold mt-2.5 truncate">
+                        {state.leaderboard[1].name}
                       </div>
-                      <div className="font-mono-num text-3xl font-extrabold text-slate-200 mt-4">
+                      <div className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
+                        {state.leaderboard[1].unit || state.leaderboard[1].email}
+                      </div>
+                      <div className="font-mono-num text-3xl font-extrabold text-slate-100 mt-3">
                         {state.leaderboard[1].score.toLocaleString("id-ID")}
                       </div>
+                      <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1">
+                        {state.leaderboard[1].correctCount}/{state.totalQuestions} Benar
+                      </div>
                     </LuxCard>
+                    <div className="h-24 rounded-b-md bg-gradient-to-b from-slate-300/20 to-slate-900/60 border-x border-b border-slate-300/25 flex items-center justify-center">
+                      <span className="font-mono-num text-5xl font-extrabold text-slate-300/40">2</span>
+                    </div>
                   </motion.div>
                 )}
 
+                {/* 1st Place (Grand Champion Gold) */}
                 {state.leaderboard?.[0] && (
                   <motion.div
-                    initial={{ opacity: 0, y: 50 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.4 }}
-                    className="order-1 md:order-2 md:-translate-y-5"
+                    initial={{ opacity: 0, y: 95, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ delay: 1.55, duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                    className="order-1 md:order-2 flex flex-col"
                   >
-                    <LuxCard variant="gold" corners className="p-9 animate-lux-glow">
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm lux-gold-gradient text-[#06080D] text-xs font-extrabold uppercase tracking-[0.18em]">
-                        <Crown className="w-3.5 h-3.5" />
-                        <span>Juara 1</span>
+                    <motion.div
+                      animate={{ y: [0, -6, 0] }}
+                      transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+                      className="mb-2 flex justify-center"
+                    >
+                      <Crown className="w-12 h-12 text-[#F3DC94] drop-shadow-[0_0_18px_rgba(212,175,55,0.75)]" />
+                    </motion.div>
+                    <LuxCard variant="gold" corners className="p-8 animate-lux-glow rounded-b-none">
+                      <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-sm lux-gold-gradient text-[#06080D] text-xs font-extrabold uppercase tracking-[0.2em]">
+                        <Trophy className="w-3.5 h-3.5" />
+                        <span>Juara 1 • Champion</span>
                       </div>
-                      <div className="font-display text-3xl font-extrabold mt-3 lux-gold-text">
+                      <div className="font-display text-3xl font-extrabold mt-3 lux-gold-text truncate">
                         {state.leaderboard[0].name}
                       </div>
-                      <div className="text-sm text-[var(--text-secondary)] mt-1">
-                        {state.leaderboard[0].unit || "-"}
+                      <div className="text-sm text-[var(--text-secondary)] mt-1 truncate">
+                        {state.leaderboard[0].unit || state.leaderboard[0].email}
                       </div>
-                      <div className="font-mono-num text-4xl font-extrabold text-[#F3DC94] mt-5">
+                      <div className="font-mono-num text-4xl font-extrabold text-[#F3DC94] mt-4">
                         {state.leaderboard[0].score.toLocaleString("id-ID")}
                       </div>
+                      <div className="text-xs font-mono-num text-emerald-400 mt-1">
+                        {state.leaderboard[0].correctCount}/{state.totalQuestions} Benar
+                      </div>
                     </LuxCard>
+                    <div className="h-36 rounded-b-md bg-gradient-to-b from-[#D4AF37]/30 via-[#D4AF37]/12 to-[#06080D]/80 border-x border-b border-[#D4AF37]/45 flex items-center justify-center">
+                      <span className="font-mono-num text-6xl font-extrabold text-[#F3DC94]/55">1</span>
+                    </div>
                   </motion.div>
                 )}
 
+                {/* 3rd Place (Bronze) */}
                 {state.leaderboard?.[2] && (
                   <motion.div
-                    initial={{ opacity: 0, y: 35 }}
+                    initial={{ opacity: 0, y: 60 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1 }}
-                    className="order-3"
+                    transition={{ delay: 0.35, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                    className="order-3 flex flex-col"
                   >
-                    <LuxCard className="p-7 border-amber-700/40">
-                      <div className="text-[11px] uppercase tracking-[0.22em] text-amber-500 font-bold">Juara 3</div>
-                      <div className="font-display text-2xl font-bold mt-2">{state.leaderboard[2].name}</div>
-                      <div className="text-xs text-[var(--text-secondary)] mt-1">
-                        {state.leaderboard[2].unit || "-"}
+                    <LuxCard className="p-6 border-amber-600/40 rounded-b-none">
+                      <span className="inline-block px-3 py-0.5 rounded-sm bg-amber-600/15 border border-amber-600/35 text-[10.5px] uppercase tracking-[0.22em] text-amber-400 font-bold">
+                        Juara 3
+                      </span>
+                      <div className="font-display text-2xl font-bold mt-2.5 truncate">
+                        {state.leaderboard[2].name}
                       </div>
-                      <div className="font-mono-num text-3xl font-extrabold text-amber-400 mt-4">
+                      <div className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
+                        {state.leaderboard[2].unit || state.leaderboard[2].email}
+                      </div>
+                      <div className="font-mono-num text-3xl font-extrabold text-amber-300 mt-3">
                         {state.leaderboard[2].score.toLocaleString("id-ID")}
                       </div>
+                      <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1">
+                        {state.leaderboard[2].correctCount}/{state.totalQuestions} Benar
+                      </div>
                     </LuxCard>
+                    <div className="h-16 rounded-b-md bg-gradient-to-b from-amber-700/25 to-slate-900/60 border-x border-b border-amber-700/35 flex items-center justify-center">
+                      <span className="font-mono-num text-4xl font-extrabold text-amber-500/45">3</span>
+                    </div>
                   </motion.div>
                 )}
               </div>
+
+              {/* Runner-Up / Complete Top-10 Winners Strip (#4 - #10) */}
+              {state.leaderboard && state.leaderboard.length > 3 && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 2.2, duration: 0.55 }}
+                  className="max-w-5xl mx-auto pt-4"
+                >
+                  <div className="text-[10.5px] uppercase tracking-[0.26em] text-[var(--text-secondary)] font-semibold mb-3">
+                    Daftar Pemenang Peringkat 4 – {Math.min(10, state.leaderboard.length)}
+                  </div>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-left">
+                    {state.leaderboard.slice(3, 10).map((entry) => (
+                      <div
+                        key={entry.playerId}
+                        className="lux-card rounded-md px-4 py-3 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="font-mono-num text-xs font-bold text-[#D4AF37]">#{entry.rank}</span>
+                          <div className="truncate">
+                            <div className="text-xs font-bold truncate">{entry.name}</div>
+                            <div className="text-[10px] text-[var(--text-secondary)] truncate">
+                              {entry.unit || "-"}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="font-mono-num text-xs font-bold text-[#F3DC94] shrink-0">
+                          {entry.score.toLocaleString("id-ID")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

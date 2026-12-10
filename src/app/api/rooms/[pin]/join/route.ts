@@ -31,7 +31,8 @@ export async function POST(
     const body = await req.json();
     const parsed = JoinRoomBodySchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Data peserta tidak valid." }, { status: 400 });
+      const firstErr = parsed.error.issues[0]?.message || "Data peserta tidak valid (pastikan Nama & Email benar).";
+      return NextResponse.json({ error: firstErr }, { status: 400 });
     }
 
     const nameCheck = sanitizeDisplayName(parsed.data.name);
@@ -69,6 +70,7 @@ export async function POST(
       pin: cleanPin,
       playerId,
       name: nameCheck.value,
+      email: parsed.data.email,
       unit: parsed.data.unit?.trim(),
       identifier: parsed.data.identifier?.trim(),
     });

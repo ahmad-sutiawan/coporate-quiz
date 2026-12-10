@@ -16,6 +16,7 @@ import {
   type SubmitAnswerResult,
 } from "@/lib/store/types";
 import type {
+  ActiveRoomSummary,
   AnswerRecord,
   LeaderboardEntry,
   PlayerPersonalState,
@@ -42,6 +43,8 @@ interface RedisDriver {
   hlen(key: string): Promise<number>;
   hincrby(key: string, field: string, increment: number): Promise<number>;
   sadd(key: string, members: string[]): Promise<void>;
+  smembers(key: string): Promise<string[]>;
+  srem(key: string, member: string): Promise<void>;
   sismember(key: string, member: string): Promise<boolean>;
   zadd(key: string, score: number, member: string): Promise<void>;
   zincrby(key: string, increment: number, member: string): Promise<void>;
@@ -102,6 +105,13 @@ function createUpstashDriver(): RedisDriver {
         const chunk = members.slice(i, i + chunkSize) as [string, ...string[]];
         await client.sadd(key, ...chunk);
       }
+    },
+    async smembers(key) {
+      const res = await client.smembers(key);
+      return Array.isArray(res) ? res.map(String) : [];
+    },
+    async srem(key, member) {
+      await client.srem(key, member);
     },
     async sismember(key, member) {
       return (await client.sismember(key, member)) === 1;
@@ -171,6 +181,12 @@ function createIORedisDriver(): RedisDriver {
       if (members.length === 0) return;
       await client.sadd(key, ...members);
     },
+    async smembers(key) {
+      return await client.smembers(key);
+    },
+    async srem(key, member) {
+      await client.srem(key, member);
+    },
     async sismember(key, member) {
       return (await client.sismember(key, member)) === 1;
     },
@@ -204,6 +220,7 @@ function createIORedisDriver(): RedisDriver {
   };
 }
 
+const kActivePins = "bpsquiz:active_pins";
 const kMeta = (pin: string) => `bpsquiz:${pin}:meta`;
 const kQuestions = (pin: string) => `bpsquiz:${pin}:questions`;
 const kWhitelist = (pin: string) => `bpsquiz:${pin}:whitelist`;
@@ -269,6 +286,8 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
 
     await this.redis.set(kMeta(pin), JSON.stringify(meta), ROOM_TTL_SECONDS);
     await this.redis.set(kQuestions(pin), JSON.stringify(quiz.questions), ROOM_TTL_SECONDS);
+    await this.redis.sadd(kActivePins, [pin]);
+    await this.redis.expire(kActivePins, ROOM_TTL_SECONDS);
 
     const normalizedWhitelist = (quiz.settings.whitelist ?? [])
       .map((item) => item.trim().toLowerCase())
@@ -316,6 +335,8 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
       answeredCount,
       showScoreImmediately: meta.showScoreImmediately,
       selfPacedTotalTimeSec: meta.selfPacedTotalTimeSec,
+      shuffleQuestions: meta.shuffleQuestions,
+      shuffleOptions: meta.shuffleOptions,
     };
 
     if (meta.phase === "LOBBY") {
@@ -381,28 +402,34 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
       return { ok: false, status: 404, error: "Room dengan PIN tersebut tidak ditemukan atau sudah berakhir." };
     }
 
+    const normalizedEmail = input.email.trim().toLowerCase();
     const normalizedId = input.identifier?.trim().toLowerCase() || "";
     if (meta.accessPolicy === "WHITELIST") {
-      if (!normalizedId) {
-        return { ok: false, status: 403, error: "Sesi ini mewajibkan NIP / Email terdaftar." };
-      }
-      const allowed = await this.redis.sismember(kWhitelist(input.pin), normalizedId);
-      if (!allowed) {
-        return { ok: false, status: 403, error: "NIP / Email Anda tidak terdaftar dalam daftar peserta sesi ini." };
+      const [emailAllowed, idAllowed] = await Promise.all([
+        this.redis.sismember(kWhitelist(input.pin), normalizedEmail),
+        normalizedId ? this.redis.sismember(kWhitelist(input.pin), normalizedId) : Promise.resolve(false),
+      ]);
+      if (!emailAllowed && !idAllowed) {
+        return {
+          ok: false,
+          status: 403,
+          error: "Email atau NIP Anda tidak terdaftar dalam daftar peserta (Whitelist) sesi ini.",
+        };
       }
     }
 
-    if (normalizedId) {
-      const existingPlayerId = await this.redis.hget(kIdMap(input.pin), normalizedId);
-      if (existingPlayerId) {
-        const rawExisting = await this.redis.hget(kPlayers(input.pin), existingPlayerId);
-        if (rawExisting) {
-          const existing = JSON.parse(rawExisting) as PlayerRecord;
-          if (existing.kicked) {
-            return { ok: false, status: 403, error: "Akses Anda telah dicabut oleh Host." };
-          }
-          return { ok: true, player: existing, reconnected: true };
+    const existingPlayerId =
+      (await this.redis.hget(kIdMap(input.pin), normalizedEmail)) ||
+      (normalizedId ? await this.redis.hget(kIdMap(input.pin), normalizedId) : null);
+
+    if (existingPlayerId) {
+      const rawExisting = await this.redis.hget(kPlayers(input.pin), existingPlayerId);
+      if (rawExisting) {
+        const existing = JSON.parse(rawExisting) as PlayerRecord;
+        if (existing.kicked) {
+          return { ok: false, status: 403, error: "Akses Anda telah dicabut oleh Host." };
         }
+        return { ok: true, player: existing, reconnected: true };
       }
     }
 
@@ -413,6 +440,7 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     const player: PlayerRecord = {
       id: input.playerId,
       name: input.name,
+      email: normalizedEmail,
       unit: input.unit?.trim() || undefined,
       identifier: input.identifier?.trim() || undefined,
       score: 0,
@@ -427,12 +455,14 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     await Promise.all([
       this.redis.hset(kPlayers(input.pin), player.id, JSON.stringify(player)),
       this.redis.zadd(kScores(input.pin), 0, player.id),
+      this.redis.hset(kIdMap(input.pin), normalizedEmail, player.id),
       normalizedId ? this.redis.hset(kIdMap(input.pin), normalizedId, player.id) : Promise.resolve(),
     ]);
 
     await Promise.all([
       this.redis.expire(kPlayers(input.pin), ROOM_TTL_SECONDS),
       this.redis.expire(kScores(input.pin), ROOM_TTL_SECONDS),
+      this.redis.expire(kIdMap(input.pin), ROOM_TTL_SECONDS),
     ]);
 
     return { ok: true, player, reconnected: false };
@@ -595,6 +625,7 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
         rank: result.length + 1,
         playerId: p.id,
         name: p.name,
+        email: p.email,
         unit: p.unit,
         identifier: p.identifier,
         score: Math.round(entry.score),
@@ -730,6 +761,36 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     const meta = await this.readMeta(pin);
     if (!meta) return null;
     return this.readQuestions(pin);
+  }
+
+  async listActiveRooms(): Promise<ActiveRoomSummary[]> {
+    const pins = await this.redis.smembers(kActivePins);
+    if (pins.length === 0) return [];
+    const results = await Promise.all(
+      pins.map(async (pin) => {
+        const meta = await this.readMeta(pin);
+        if (!meta) {
+          await this.redis.srem(kActivePins, pin);
+          return null;
+        }
+        const playerCount = await this.redis.zcard(kScores(pin));
+        return {
+          pin: meta.pin,
+          title: meta.title,
+          organization: meta.organization,
+          mode: meta.mode,
+          phase: meta.phase,
+          accessCode: meta.accessCode,
+          accessGrantKey: meta.accessGrantKey,
+          playerCount,
+          totalQuestions: meta.totalQuestions,
+          createdAt: meta.createdAt,
+        } satisfies ActiveRoomSummary;
+      })
+    );
+    return results
+      .filter((r): r is ActiveRoomSummary => Boolean(r))
+      .sort((a, b) => b.createdAt - a.createdAt);
   }
 
   async exportFullSession(pin: string): Promise<RoomExportData | null> {

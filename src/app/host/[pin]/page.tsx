@@ -1,10 +1,11 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   Check,
+  Clock,
   Copy,
   Download,
   ExternalLink,
@@ -44,19 +45,20 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
   const [busy, setBusy] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [autoReveal, setAutoReveal] = useState(true);
+  const [remainingSec, setRemainingSec] = useState(0);
+  const autoRevealFiredForRef = useRef<string | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem(`bps_quiz_host_${pin}`);
     if (saved) setHostToken(saved);
-    else setError("Token Host tidak ditemukan di browser ini. Luncurkan room dari Portal Admin atau Studio.");
   }, [pin]);
 
   const fetchHostData = useCallback(async () => {
-    if (!hostToken) return;
     try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, {
-        headers: { Authorization: `Bearer ${hostToken}` },
-      });
+      const headers: Record<string, string> = {};
+      if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, { headers });
       if (!res.ok) {
         if (res.status === 401 || res.status === 404) {
           setError("Sesi Host tidak valid atau ruangan telah berakhir.");
@@ -72,40 +74,67 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
   }, [pin, hostToken]);
 
   useEffect(() => {
-    if (!hostToken) return;
     fetchHostData();
     const id = setInterval(fetchHostData, 1500);
     return () => clearInterval(id);
-  }, [hostToken, fetchHostData]);
+  }, [fetchHostData]);
 
-  const sendAction = async (
-    action: "START_QUIZ" | "NEXT_PHASE" | "JUMP_QUESTION" | "LOCK_ROOM" | "UNLOCK_ROOM" | "KICK_PLAYER" | "END_QUIZ",
-    extra?: { questionIndex?: number; playerId?: string }
-  ) => {
-    if (!hostToken || busy) return;
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${hostToken}`,
-        },
-        body: JSON.stringify({ action, ...extra }),
-      });
-      if (res.ok) await fetchHostData();
-    } finally {
-      setBusy(false);
+  const sendAction = useCallback(
+    async (
+      action: "START_QUIZ" | "NEXT_PHASE" | "JUMP_QUESTION" | "LOCK_ROOM" | "UNLOCK_ROOM" | "KICK_PLAYER" | "END_QUIZ",
+      extra?: { questionIndex?: number; playerId?: string }
+    ) => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
+        const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ action, ...extra }),
+        });
+        if (res.ok) await fetchHostData();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, hostToken, pin, fetchHostData]
+  );
+
+  // Live countdown ticker on Host Controller + optional Auto-Reveal when timer hits 0
+  useEffect(() => {
+    const st = data?.state;
+    if (!st || st.phase !== "QUESTION" || st.phaseEndsAt <= 0) {
+      setRemainingSec(0);
+      return;
     }
-  };
+    const qKey = `${st.currentQuestionIndex}:${st.version}`;
+    const tick = () => {
+      const diff = Math.max(0, Math.ceil((st.phaseEndsAt - Date.now()) / 1000));
+      setRemainingSec(diff);
+      if (
+        diff === 0 &&
+        autoReveal &&
+        st.mode === "LIVE" &&
+        autoRevealFiredForRef.current !== qKey
+      ) {
+        autoRevealFiredForRef.current = qKey;
+        sendAction("NEXT_PHASE");
+      }
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [data?.state, autoReveal, sendAction]);
 
   const handleExport = async (format: "xlsx" | "csv") => {
-    if (!hostToken || exporting) return;
+    if (exporting) return;
     setExporting(true);
     try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/export`, {
-        headers: { Authorization: `Bearer ${hostToken}` },
-      });
+      const headers: Record<string, string> = {};
+      if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/export`, { headers });
       if (!res.ok) return;
       const exportData = (await res.json()) as RoomExportData;
       if (format === "xlsx") exportSessionToExcel(exportData);
@@ -284,7 +313,7 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 mb-6">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
               <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
                 <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">Total Peserta</div>
                 <div className="font-mono-num text-2xl font-bold mt-1">{totalPlayers.toLocaleString("id-ID")}</div>
@@ -302,7 +331,34 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                   <span className="text-xs text-[var(--text-secondary)]">({answerPercent}%)</span>
                 </div>
               </div>
+              <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-[#D4AF37]" />
+                  <span>Timer Live</span>
+                </div>
+                <div
+                  className={`font-mono-num text-2xl font-bold mt-1 ${
+                    state.phase === "QUESTION" && remainingSec <= 5 ? "text-rose-400 animate-pulse" : "text-white"
+                  }`}
+                >
+                  {state.phase === "QUESTION" && state.phaseEndsAt > 0 ? `${remainingSec}s` : "—"}
+                </div>
+              </div>
             </div>
+
+            {state.mode === "LIVE" && (
+              <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] mb-4">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoReveal}
+                    onChange={(e) => setAutoReveal(e.target.checked)}
+                    className="accent-[#D4AF37]"
+                  />
+                  <span>Auto-Reveal otomatis saat timer soal mencapai 0 detik</span>
+                </label>
+              </div>
+            )}
 
             {state.phase !== "PODIUM" ? (
               <LuxButton
@@ -464,6 +520,7 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                   >
                     <div className="min-w-0">
                       <div className="font-semibold truncate">{p.name}</div>
+                      <div className="text-[10px] text-[#F3DC94]/80 truncate">{p.email}</div>
                       <div className="text-[10px] text-[var(--text-secondary)] truncate">
                         {p.unit || "-"} {p.identifier ? `• ${p.identifier}` : ""}
                       </div>

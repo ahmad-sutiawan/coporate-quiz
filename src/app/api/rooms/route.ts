@@ -43,11 +43,23 @@ export async function POST(req: NextRequest) {
     }
 
     const store = getQuizStore();
-    let pin = generateRoomPin();
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const existing = await store.getRoomMeta(pin);
-      if (!existing) break;
-      pin = generateRoomPin();
+    const requestedPin = parsed.data.quiz.settings.customPin?.trim();
+    let pin = requestedPin || generateRoomPin();
+
+    if (requestedPin) {
+      const existing = await store.getRoomMeta(requestedPin);
+      if (existing) {
+        return NextResponse.json(
+          { error: `PIN ${requestedPin} sedang aktif digunakan sesi lain. Pilih PIN lain atau kosongkan untuk auto-generate.` },
+          { status: 409 }
+        );
+      }
+    } else {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const existing = await store.getRoomMeta(pin);
+        if (!existing) break;
+        pin = generateRoomPin();
+      }
     }
 
     const rawCode = parsed.data.quiz.settings.accessCode?.trim();

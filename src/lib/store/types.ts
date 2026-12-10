@@ -1,4 +1,5 @@
 import type {
+  ActiveRoomSummary,
   AnswerRecord,
   LeaderboardEntry,
   PlayerPersonalState,
@@ -23,6 +24,7 @@ export interface JoinPlayerInput {
   pin: string;
   playerId: string;
   name: string;
+  email: string;
   unit?: string;
   identifier?: string;
 }
@@ -86,6 +88,7 @@ export interface QuizStoreAdapter {
   applyHostAction(input: HostActionInput): Promise<{ ok: boolean; error?: string; state?: RoomPublicState }>;
   getHostPlayers(pin: string): Promise<PlayerRecord[]>;
   getQuestionsForHost(pin: string): Promise<Question[] | null>;
+  listActiveRooms(): Promise<ActiveRoomSummary[]>;
   exportFullSession(pin: string): Promise<RoomExportData | null>;
 }
 

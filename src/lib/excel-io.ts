@@ -222,6 +222,7 @@ export function exportSessionToExcel(data: RoomExportData) {
     return {
       Peringkat: entry.rank,
       Nama: entry.name,
+      Email: entry.email || "-",
       "Unit Kerja / Instansi": entry.unit || "-",
       "NIP / Identifier": entry.identifier || "-",
       "Total Skor": entry.score,
@@ -253,6 +254,7 @@ export function exportSessionToExcel(data: RoomExportData) {
     const row: Record<string, string | number> = {
       Peringkat: entry.rank,
       Nama: entry.name,
+      Email: entry.email || "-",
       Unit: entry.unit || "-",
       TotalSkor: entry.score,
     };
@@ -274,13 +276,14 @@ export function exportSessionToExcel(data: RoomExportData) {
 }
 
 export function exportLeaderboardToCsv(data: RoomExportData) {
-  const headers = ["Peringkat", "Nama", "Unit Kerja", "NIP/ID", "Skor", "Benar", "Rata-rata Respon (ms)"];
+  const headers = ["Peringkat", "Nama", "Email", "Unit Kerja", "NIP/ID", "Skor", "Benar", "Rata-rata Respon (ms)"];
   const lines = [headers.join(",")];
   for (const e of data.leaderboard) {
     lines.push(
       [
         e.rank,
         `"${(e.name || "").replace(/"/g, '""')}"`,
+        `"${(e.email || "").replace(/"/g, '""')}"`,
         `"${(e.unit || "").replace(/"/g, '""')}"`,
         `"${(e.identifier || "").replace(/"/g, '""')}"`,
         e.score,

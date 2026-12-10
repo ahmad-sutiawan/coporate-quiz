@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateAnswer } from "@/lib/scoring";
 import {
+  QuestionSchema,
   computeAccessGrantKey,
   generateAccessCode,
   sanitizeDisplayName,
@@ -79,6 +80,34 @@ describe("BPS QUIZ Security Layer", () => {
     expect(sanitizeDisplayName("Budi Santoso").ok).toBe(true);
     expect(sanitizeDisplayName("User anjing").ok).toBe(false);
   });
+
+  it("enforces strict question business rules (must have valid answer key)", () => {
+    const missingKey = QuestionSchema.safeParse({
+      id: "bad1",
+      type: "MULTIPLE_CHOICE",
+      prompt: "Pertanyaan tanpa kunci?",
+      options: [
+        { id: "A", text: "Satu" },
+        { id: "B", text: "Dua" },
+      ],
+      correctOptionIds: [],
+      timeLimitSec: 20,
+      points: 1000,
+    });
+    expect(missingKey.success).toBe(false);
+
+    const missingShortText = QuestionSchema.safeParse({
+      id: "bad2",
+      type: "SHORT_TEXT",
+      prompt: "Isian tanpa kunci?",
+      options: [],
+      correctOptionIds: [],
+      acceptedTexts: ["   "],
+      timeLimitSec: 20,
+      points: 1000,
+    });
+    expect(missingShortText.success).toBe(false);
+  });
 });
 
 describe("MemoryStoreAdapter — Integrity & 2,000-Participant Concurrency", () => {
@@ -98,12 +127,13 @@ describe("MemoryStoreAdapter — Integrity & 2,000-Participant Concurrency", () 
       pin: "654321",
       playerId: "p_bad",
       name: "Intruder",
+      email: "intruder@example.com",
       identifier: "NIP999999",
     });
     expect(denied.ok).toBe(false);
     expect(denied.status).toBe(403);
 
-    // Join 2,000 concurrent participants
+    // Join 2,000 concurrent participants with unique emails
     const tJoinStart = performance.now();
     const joinResults = await Promise.all(
       Array.from({ length: 2000 }, (_, i) =>
@@ -111,6 +141,7 @@ describe("MemoryStoreAdapter — Integrity & 2,000-Participant Concurrency", () 
           pin: "654321",
           playerId: `ply_${i + 1}`,
           name: `Peserta ${i + 1}`,
+          email: `peserta${i + 1}@bps.go.id`,
           unit: `BPS Unit ${(i % 34) + 1}`,
           identifier: `NIP${String(i + 1).padStart(6, "0")}`,
         })
@@ -119,16 +150,22 @@ describe("MemoryStoreAdapter — Integrity & 2,000-Participant Concurrency", () 
     const joinDurationMs = performance.now() - tJoinStart;
     expect(joinResults.every((r) => r.ok)).toBe(true);
 
-    // Reconnect same NIP returns same player without duplicating
+    // Reconnect same email returns same player without duplicating
     const reconnect = await store.joinPlayer({
       pin: "654321",
       playerId: "ply_new_attempt",
       name: "Peserta 1",
+      email: "peserta1@bps.go.id",
       identifier: "NIP000001",
     });
     expect(reconnect.ok).toBe(true);
     expect(reconnect.reconnected).toBe(true);
     expect(reconnect.player?.id).toBe("ply_1");
+
+    // Active rooms list reports our room accurately
+    const activeRooms = await store.listActiveRooms();
+    expect(activeRooms.length).toBe(1);
+    expect(activeRooms[0].playerCount).toBe(2000);
 
     // Start quiz -> ensure public state NEVER leaks correctOptionIds
     await store.applyHostAction({ pin: "654321", action: "START_QUIZ" });
