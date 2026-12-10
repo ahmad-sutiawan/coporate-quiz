@@ -173,7 +173,7 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
 
   const handleRestartRoom = async () => {
     const confirmed = window.confirm(
-      "Mulai ulang sesi ini dari awal?\n\nSemua jawaban & skor akan di-reset ke 0 dan sesi kembali ke Lobby (pastikan Anda sudah mengunduh laporan Excel terlebih dahulu jika diperlukan)."
+      "Mulai ulang sesi ini dari 0 peserta?\n\nSemua peserta lama, jawaban & skor akan dihapus bersih dan ruangan kembali ke Lobby (pastikan Anda sudah mengunduh laporan Excel terlebih dahulu jika diperlukan)."
     );
     if (!confirmed) return;
     await sendAction("RESTART_ROOM");
@@ -463,7 +463,7 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                     className="py-3.5 px-5 text-xs uppercase tracking-[0.14em] border-[#D4AF37]/50 text-[#F3DC94]"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>Mulai Ulang Sesi Ini (Reset Skor)</span>
+                    <span>Mulai Ulang Sesi (Reset 0 Peserta)</span>
                   </LuxButton>
                   <LuxButton
                     type="button"

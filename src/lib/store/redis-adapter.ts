@@ -769,24 +769,14 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
         break;
 
       case "RESTART_ROOM": {
-        const delOps: Promise<unknown>[] = [];
+        const delOps: Promise<unknown>[] = [
+          this.redis.del(kPlayers(input.pin)),
+          this.redis.del(kIdMap(input.pin)),
+          this.redis.del(kScores(input.pin)),
+        ];
         for (let idx = 0; idx < meta.totalQuestions; idx++) {
           delOps.push(this.redis.del(kAns(input.pin, idx)));
           delOps.push(this.redis.del(kDist(input.pin, idx)));
-        }
-        const allPlayers = await this.redis.hgetall(kPlayers(input.pin));
-        for (const [pid, raw] of Object.entries(allPlayers)) {
-          const p = JSON.parse(raw) as PlayerRecord;
-          p.score = 0;
-          p.correctCount = 0;
-          p.answeredCount = 0;
-          p.streak = 0;
-          p.totalResponseMs = 0;
-          p.tabSwitches = 0;
-          delOps.push(this.redis.hset(kPlayers(input.pin), pid, JSON.stringify(p)));
-          if (!p.kicked) {
-            delOps.push(this.redis.zadd(kScores(input.pin), 0, pid));
-          }
         }
         await Promise.all(delOps);
         meta.mode = "SELF_PACED";

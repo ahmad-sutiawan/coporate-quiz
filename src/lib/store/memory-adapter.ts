@@ -573,14 +573,8 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       case "RESTART_ROOM":
         room.answers.clear();
         room.distributions.clear();
-        for (const p of room.players.values()) {
-          p.score = 0;
-          p.correctCount = 0;
-          p.answeredCount = 0;
-          p.streak = 0;
-          p.totalResponseMs = 0;
-          p.tabSwitches = 0;
-        }
+        room.players.clear();
+        room.identifierToPlayerId.clear();
         meta.mode = "SELF_PACED";
         meta.selfPacedTotalTimeSec = undefined;
         meta.phase = "LOBBY";
