@@ -411,8 +411,8 @@ function StudioInner() {
                   }
                   className="w-full px-3 py-2.5 rounded-xl bg-[#090B10] border border-[var(--border-hairline)] text-xs font-semibold"
                 >
-                  <option value="LIVE">Live Host-Led (Panggung)</option>
-                  <option value="SELF_PACED">Self-Paced (Mandiri)</option>
+                  <option value="SELF_PACED">Langsung Lanjut (Tanpa Timer Tunggu)</option>
+                  <option value="LIVE">Live Host-Led (Dikontrol Host per Soal)</option>
                 </select>
               </div>
               <div>

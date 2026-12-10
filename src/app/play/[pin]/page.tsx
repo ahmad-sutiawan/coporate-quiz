@@ -99,9 +99,11 @@ function PlayRoomInner({ pin }: { pin: string }) {
     Record<number, { isCorrect?: boolean; points?: number }>
   >({});
   const [selfPacedCursor, setSelfPacedCursor] = useState(0);
+  const [quickToast, setQuickToast] = useState<{ isCorrect?: boolean; points?: number } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(0);
   const [startsInMs, setStartsInMs] = useState<number>(0);
   const tabSwitchesRef = useRef(0);
+  const questionOpenedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
     const saved = localStorage.getItem(`bps_quiz_player_${pin}`);
@@ -153,6 +155,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
   useEffect(() => {
     setSelectedIds([]);
     setTextAnswer("");
+    questionOpenedAtRef.current = Date.now();
   }, [state?.currentQuestionIndex, selfPacedCursor]);
 
   useEffect(() => {
@@ -251,6 +254,11 @@ function PlayRoomInner({ pin }: { pin: string }) {
   const activeQuestionIndex =
     state?.mode === "LIVE" ? state.currentQuestionIndex : (activeQuestion?.index ?? selfPacedCursor);
   const hasAnsweredCurrent = activeQuestionIndex >= 0 && Boolean(submittedQuestions[activeQuestionIndex]);
+  const totalAnsweredCount = Object.keys(submittedQuestions).length;
+  const allSelfPacedCompleted =
+    state?.mode === "SELF_PACED" &&
+    state.totalQuestions > 0 &&
+    totalAnsweredCount >= state.totalQuestions;
   const serverNowSnapshot = getServerNow();
   const isTimeUp =
     state?.phase === "QUESTION" &&
@@ -258,6 +266,18 @@ function PlayRoomInner({ pin }: { pin: string }) {
     startsInMs === 0 &&
     remainingSec === 0 &&
     serverNowSnapshot >= state.phaseEndsAt;
+
+  // On reconnect in SELF_PACED mode, automatically jump cursor to first unanswered question
+  useEffect(() => {
+    if (state?.mode !== "SELF_PACED" || orderedSelfPacedQuestions.length === 0) return;
+    const currentQ = orderedSelfPacedQuestions[selfPacedCursor];
+    if (currentQ && submittedQuestions[currentQ.index]) {
+      const nextUnanswered = orderedSelfPacedQuestions.findIndex((q) => !submittedQuestions[q.index]);
+      if (nextUnanswered >= 0 && nextUnanswered !== selfPacedCursor) {
+        setSelfPacedCursor(nextUnanswered);
+      }
+    }
+  }, [state?.mode, orderedSelfPacedQuestions, submittedQuestions, selfPacedCursor]);
 
   const submitAnswer = async (overrideSelected?: string[]) => {
     if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent) return;
@@ -278,18 +298,37 @@ function PlayRoomInner({ pin }: { pin: string }) {
           selectedOptionIds: activeQuestion.type === "SHORT_TEXT" ? undefined : picked,
           textAnswer: activeQuestion.type === "SHORT_TEXT" ? textAnswer.trim() : undefined,
           tabSwitches: tabSwitchesRef.current,
+          clientElapsedMs: Math.max(500, Date.now() - questionOpenedAtRef.current),
         }),
       });
       const data = await res.json();
       if (res.ok) {
-        setSubmittedQuestions((prev) => ({
-          ...prev,
+        const nextSubmitted = {
+          ...submittedQuestions,
           [activeQuestionIndex]: {
             isCorrect: data.feedback?.isCorrect,
             points: data.feedback?.pointsEarned,
           },
-        }));
-        if (state?.mode === "SELF_PACED") fetchPersonal();
+        };
+        setSubmittedQuestions(nextSubmitted);
+
+        if (state?.mode === "SELF_PACED") {
+          fetchPersonal();
+          if (data.feedback) {
+            setQuickToast({
+              isCorrect: data.feedback.isCorrect,
+              points: data.feedback.pointsEarned,
+            });
+          }
+          // Seamlessly auto-advance straight to the next unanswered question without waiting!
+          setTimeout(() => {
+            setQuickToast(null);
+            const nextIdx = orderedSelfPacedQuestions.findIndex((q) => !nextSubmitted[q.index]);
+            if (nextIdx >= 0) {
+              setSelfPacedCursor(nextIdx);
+            }
+          }, 550);
+        }
       }
     } finally {
       setSubmitting(false);
@@ -555,14 +594,22 @@ function PlayRoomInner({ pin }: { pin: string }) {
             )}
           </div>
         </div>
-        {/* Mobile Sticky Visual Countdown Bar */}
-        {state.phase === "QUESTION" && state.phaseEndsAt > 0 && startsInMs === 0 && (
+        {/* Mobile Sticky Visual Progress / Countdown Bar */}
+        {state.phase === "QUESTION" && state.mode === "LIVE" && state.phaseEndsAt > 0 && startsInMs === 0 && (
           <div className="w-full h-1 bg-white/10 overflow-hidden">
             <div
               className={`h-full transition-all duration-300 ${
                 remainingSec <= 5 ? "bg-rose-500" : "lux-gold-gradient"
               }`}
               style={{ width: `${timerProgressPct}%` }}
+            />
+          </div>
+        )}
+        {state.phase === "QUESTION" && state.mode === "SELF_PACED" && state.totalQuestions > 0 && (
+          <div className="w-full h-1 bg-white/10 overflow-hidden">
+            <div
+              className="h-full lux-gold-gradient transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.round((totalAnsweredCount / state.totalQuestions) * 100))}%` }}
             />
           </div>
         )}
@@ -606,31 +653,115 @@ function PlayRoomInner({ pin }: { pin: string }) {
             </motion.div>
           )}
 
+          {/* PHASE: QUESTION — SELF_PACED COMPLETED SUMMARY */}
+          {state.phase === "QUESTION" && allSelfPacedCompleted && (
+            <motion.div
+              key="self-paced-done"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <LuxCard variant="gold" corners className="p-7 text-center space-y-5">
+                <div className="w-16 h-16 rounded-md lux-gold-gradient mx-auto flex items-center justify-center animate-lux-glow">
+                  <Trophy className="w-8 h-8 text-[#06080D]" />
+                </div>
+                <div>
+                  <span className="text-[10.5px] uppercase tracking-[0.24em] text-emerald-400 font-semibold">
+                    Seluruh Soal Selesai
+                  </span>
+                  <h2 className="font-display text-3xl font-extrabold mt-1">
+                    Peringkat #{personal?.rank ?? "-"}
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1">
+                    dari {personal?.totalPlayers.toLocaleString("id-ID") ?? state.playerCount} peserta • Menunggu
+                    Podium Akhir dari Host
+                  </p>
+                </div>
+
+                {personal && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Total Skor
+                      </div>
+                      <div className="font-mono-num text-2xl font-bold text-[#F3DC94] mt-1">
+                        {personal.player.score.toLocaleString("id-ID")}
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Jawaban Benar
+                      </div>
+                      <div className="font-mono-num text-2xl font-bold text-emerald-400 mt-1">
+                        {personal.player.correctCount} / {state.totalQuestions}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {state.leaderboard && state.leaderboard.length > 0 && (
+                  <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2 text-left">
+                    <div className="text-[10.5px] uppercase tracking-[0.22em] text-[#D4AF37] font-semibold text-center">
+                      Klasemen Live Top 5
+                    </div>
+                    {state.leaderboard.slice(0, 5).map((w) => (
+                      <div
+                        key={w.playerId}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono-num font-bold text-[#F3DC94]">#{w.rank}</span>
+                          <span className="font-semibold truncate">{w.name}</span>
+                        </div>
+                        <span className="font-mono-num font-bold text-[#F3DC94] shrink-0">
+                          {w.score.toLocaleString("id-ID")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </LuxCard>
+            </motion.div>
+          )}
+
           {/* PHASE: QUESTION */}
-          {state.phase === "QUESTION" && activeQuestion && (
+          {state.phase === "QUESTION" && activeQuestion && !allSelfPacedCompleted && (
             <motion.div
               key={`q-${activeQuestionIndex}`}
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -18 }}
-              transition={{ duration: 0.35 }}
-              className="space-y-5"
+              transition={{ duration: 0.25 }}
+              className="space-y-4"
             >
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-mono-num font-bold tracking-[0.18em] text-[var(--text-secondary)]">
-                  SOAL {activeQuestionIndex + 1} / {state.totalQuestions}
+                  SOAL {state.mode === "SELF_PACED" ? selfPacedCursor + 1 : activeQuestionIndex + 1} /{" "}
+                  {state.totalQuestions}
                 </span>
-                {state.phaseEndsAt > 0 && (
-                  <div
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm font-mono-num text-sm font-bold border ${
-                      remainingSec <= 5
-                        ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
-                        : "bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#F3DC94]"
+                {quickToast ? (
+                  <span
+                    className={`px-3 py-1 rounded-sm font-mono-num text-xs font-bold border ${
+                      quickToast.isCorrect
+                        ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
+                        : "bg-amber-500/15 border-amber-500/35 text-amber-300"
                     }`}
                   >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>{remainingSec}s</span>
-                  </div>
+                    {quickToast.isCorrect ? `✓ Benar +${quickToast.points ?? 0} pts` : "Jawaban Tersimpan →"}
+                  </span>
+                ) : (
+                  state.phaseEndsAt > 0 && (
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm font-mono-num text-sm font-bold border ${
+                        remainingSec <= 5
+                          ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
+                          : "bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#F3DC94]"
+                      }`}
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{remainingSec}s</span>
+                    </div>
+                  )
                 )}
               </div>
 

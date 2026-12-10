@@ -341,7 +341,9 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       if (room.meta.phaseEndsAt > 0 && now > room.meta.phaseEndsAt + LATE_GRACE_PERIOD_MS) {
         return { ok: false, status: 409, error: "Batas waktu sesi telah berakhir." };
       }
-      responseMs = Math.min(q.timeLimitSec * 1000, Math.max(500, now - player.joinedAt));
+      const rawElapsed =
+        typeof input.clientElapsedMs === "number" ? input.clientElapsedMs : Math.max(500, now - player.joinedAt);
+      responseMs = Math.min(q.timeLimitSec * 1000, Math.max(500, rawElapsed));
     }
 
     let qAnswers = room.answers.get(input.questionIndex);

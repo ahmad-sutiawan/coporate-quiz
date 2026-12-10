@@ -44,6 +44,7 @@ export interface SubmitAnswerInput {
   selectedOptionIds?: string[];
   textAnswer?: string;
   tabSwitches?: number;
+  clientElapsedMs?: number;
 }
 
 export interface SubmitAnswerResult {

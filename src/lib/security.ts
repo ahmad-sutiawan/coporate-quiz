@@ -253,7 +253,7 @@ export const QuizPackageSchema = z.object({
     )
     .optional(),
   settings: z.object({
-    mode: z.enum(["LIVE", "SELF_PACED"]).default("LIVE"),
+    mode: z.enum(["LIVE", "SELF_PACED"]).default("SELF_PACED"),
     theme: z.enum(["OBSIDIAN_GOLD", "EXECUTIVE_IVORY"]).default("OBSIDIAN_GOLD"),
     accessPolicy: z.enum(["OPEN", "WHITELIST"]).default("OPEN"),
     requireUnit: z.boolean().default(true),
@@ -295,6 +295,7 @@ export const SubmitAnswerBodySchema = z.object({
   selectedOptionIds: z.array(z.string().max(16)).max(6).optional(),
   textAnswer: z.string().max(200).optional(),
   tabSwitches: z.number().int().min(0).max(500).optional(),
+  clientElapsedMs: z.number().int().min(0).max(300_000).optional(),
 });
 
 export const HostActionBodySchema = z.object({

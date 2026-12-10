@@ -230,7 +230,72 @@ function StageViewInner({ pin }: { pin: string }) {
             </motion.div>
           )}
 
-          {/* STAGE: QUESTION */}
+          {/* STAGE: QUESTION — SELF_PACED LIVE RACING LEADERBOARD */}
+          {state.phase === "QUESTION" && state.mode === "SELF_PACED" && (
+            <motion.div
+              key="stage-self-paced-race"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="max-w-5xl w-full space-y-6"
+            >
+              <div className="text-center space-y-2">
+                <span className="inline-block px-4 py-1 rounded-sm bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold uppercase tracking-[0.24em]">
+                  Sesi Sedang Berlangsung • {state.totalQuestions} Soal
+                </span>
+                <h2 className="font-display text-3xl lg:text-5xl font-extrabold tracking-tight">
+                  Klasemen Live — Top 10
+                </h2>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Peserta sedang mengerjakan soal secara langsung di perangkat masing-masing
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                {(state.leaderboard ?? []).slice(0, 10).map((entry) => (
+                  <div
+                    key={entry.playerId}
+                    className={`lux-card rounded-md px-6 py-3.5 flex items-center justify-between gap-4 transition-all ${
+                      entry.rank === 1 ? "border-[#D4AF37] bg-[#D4AF37]/10" : ""
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span
+                        className={`w-9 h-9 rounded-sm font-mono-num font-extrabold text-base flex items-center justify-center shrink-0 ${
+                          entry.rank === 1
+                            ? "lux-gold-gradient text-[#06080D]"
+                            : "bg-white/[0.08] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {entry.rank}
+                      </span>
+                      <div className="truncate">
+                        <div className="font-display font-bold text-lg truncate">{entry.name}</div>
+                        <div className="text-xs text-[var(--text-secondary)] truncate">
+                          {entry.unit || entry.email}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0">
+                      <span className="text-xs font-mono-num text-emerald-400">
+                        {entry.correctCount}/{state.totalQuestions} Benar
+                      </span>
+                      <span className="font-mono-num text-2xl font-extrabold text-[#F3DC94]">
+                        {entry.score.toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+                {(state.leaderboard ?? []).length === 0 && (
+                  <LuxCard className="p-10 text-center text-sm text-[var(--text-secondary)]">
+                    Menunggu jawaban pertama masuk dari peserta...
+                  </LuxCard>
+                )}
+              </div>
+            </motion.div>
+          )}
+
+          {/* STAGE: QUESTION (LIVE MODE) */}
           {state.phase === "QUESTION" && state.currentQuestion && (
             <motion.div
               key={`stage-q-${state.currentQuestionIndex}`}

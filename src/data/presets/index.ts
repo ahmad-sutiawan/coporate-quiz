@@ -18,7 +18,7 @@ export const QUIZ_PRESETS: QuizPreset[] = [
       subtitle: "Mencatat Indonesia — Cepat, Tepat, Berintegritas",
       organization: "BPS QUIZ",
       settings: {
-        mode: "LIVE",
+        mode: "SELF_PACED",
         theme: "OBSIDIAN_GOLD",
         accessPolicy: "OPEN",
         requireUnit: true,
@@ -110,7 +110,7 @@ export const QUIZ_PRESETS: QuizPreset[] = [
       subtitle: "Annual Strategic Townhall",
       organization: "BPS QUIZ",
       settings: {
-        mode: "LIVE",
+        mode: "SELF_PACED",
         theme: "OBSIDIAN_GOLD",
         accessPolicy: "OPEN",
         requireUnit: true,
@@ -183,7 +183,6 @@ export const QUIZ_PRESETS: QuizPreset[] = [
         shuffleQuestions: true,
         shuffleOptions: true,
         showScoreImmediately: true,
-        selfPacedTotalTimeSec: 300,
         whitelist: [],
       },
       questions: [

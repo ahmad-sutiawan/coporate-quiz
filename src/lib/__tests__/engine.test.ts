@@ -115,6 +115,7 @@ describe("MemoryStoreAdapter — Integrity & 2,000-Participant Concurrency", () 
   it("enforces WHITELIST NIP, strips answers during QUESTION, and handles 2,000 participants < 250ms", async () => {
     const store = new MemoryStoreAdapter();
     const pkg = structuredClone(QUIZ_PRESETS[0].pkg);
+    pkg.settings.mode = "LIVE";
     pkg.settings.accessPolicy = "WHITELIST";
     pkg.settings.whitelist = Array.from({ length: 2000 }, (_, i) => `NIP${String(i + 1).padStart(6, "0")}`);
 
@@ -219,6 +220,7 @@ describe("SqliteStoreAdapter (WAL Mode) — Persistent 2,000-Participant Concurr
   it("handles 2,000 joins, atomic answers, leaderboard & active rooms in SQLite WAL", async () => {
     const store = new SqliteStoreAdapter(":memory:");
     const pkg = structuredClone(QUIZ_PRESETS[0].pkg);
+    pkg.settings.mode = "LIVE";
     const hostHash = await sha256Hex("sqlite-host-token");
     const accessCode = generateAccessCode();
     const grantKey = await computeAccessGrantKey("777888", accessCode);

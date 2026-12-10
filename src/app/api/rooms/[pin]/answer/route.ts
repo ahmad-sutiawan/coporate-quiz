@@ -37,6 +37,7 @@ export async function POST(
       selectedOptionIds: parsed.data.selectedOptionIds,
       textAnswer: parsed.data.textAnswer,
       tabSwitches: parsed.data.tabSwitches,
+      clientElapsedMs: parsed.data.clientElapsedMs,
     });
 
     if (!result.ok) {
