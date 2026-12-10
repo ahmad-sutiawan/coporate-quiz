@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 :root {
+  --font-inter: "Inter", system-ui, -apple-system, sans-serif;
+  --font-jakarta: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --font-cormorant: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --bg-canvas: #06080d;
   --bg-surface: #0c1018;
   --bg-elevated: #121826;
