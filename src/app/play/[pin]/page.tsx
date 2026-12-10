@@ -251,8 +251,13 @@ function PlayRoomInner({ pin }: { pin: string }) {
   const activeQuestionIndex =
     state?.mode === "LIVE" ? state.currentQuestionIndex : (activeQuestion?.index ?? selfPacedCursor);
   const hasAnsweredCurrent = activeQuestionIndex >= 0 && Boolean(submittedQuestions[activeQuestionIndex]);
+  const serverNowSnapshot = getServerNow();
   const isTimeUp =
-    state?.phase === "QUESTION" && state.phaseEndsAt > 0 && startsInMs === 0 && remainingSec === 0;
+    state?.phase === "QUESTION" &&
+    state.phaseEndsAt > 0 &&
+    startsInMs === 0 &&
+    remainingSec === 0 &&
+    serverNowSnapshot >= state.phaseEndsAt;
 
   const submitAnswer = async (overrideSelected?: string[]) => {
     if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent) return;

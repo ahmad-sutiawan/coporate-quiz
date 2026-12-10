@@ -45,8 +45,9 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
   const [busy, setBusy] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [autoReveal, setAutoReveal] = useState(true);
+  const [autoReveal, setAutoReveal] = useState(false);
   const [remainingSec, setRemainingSec] = useState(0);
+  const clockOffsetRef = useRef<number>(0);
   const autoRevealFiredForRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -58,7 +59,12 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
     try {
       const headers: Record<string, string> = {};
       if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
-      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, { headers });
+      const t0 = Date.now();
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, {
+        headers,
+        cache: "no-store",
+      });
+      const t1 = Date.now();
       if (!res.ok) {
         if (res.status === 401 || res.status === 404) {
           setError("Sesi Host tidak valid atau ruangan telah berakhir.");
@@ -66,6 +72,11 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
         return;
       }
       const json = (await res.json()) as HostDashboardData;
+      // Sync Host timer with VPS/Server clock so device clock skew NEVER breaks countdown or auto-reveal
+      if (json.state?.serverTime) {
+        const estimatedServerNow = json.state.serverTime + Math.round((t1 - t0) / 2);
+        clockOffsetRef.current = estimatedServerNow - t1;
+      }
       setData(json);
       setError(null);
     } catch {
@@ -102,7 +113,7 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
     [busy, hostToken, pin, fetchHostData]
   );
 
-  // Live countdown ticker on Host Controller + optional Auto-Reveal when timer hits 0
+  // Live server-synced countdown ticker on Host Controller + safe optional Auto-Reveal
   useEffect(() => {
     const st = data?.state;
     if (!st || st.phase !== "QUESTION" || st.phaseEndsAt <= 0) {
@@ -111,10 +122,13 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
     }
     const qKey = `${st.currentQuestionIndex}:${st.version}`;
     const tick = () => {
-      const diff = Math.max(0, Math.ceil((st.phaseEndsAt - Date.now()) / 1000));
+      const serverNow = Date.now() + clockOffsetRef.current;
+      const diff = Math.max(0, Math.ceil((st.phaseEndsAt - serverNow) / 1000));
       setRemainingSec(diff);
       if (
         diff === 0 &&
+        serverNow >= st.phaseEndsAt &&
+        serverNow > st.phaseStartedAt + 2000 &&
         autoReveal &&
         st.mode === "LIVE" &&
         autoRevealFiredForRef.current !== qKey
@@ -256,12 +270,12 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                   <div className="text-[10px] uppercase tracking-[0.22em] text-[var(--text-secondary)] font-semibold">
                     Kredensial Akses Peserta
                   </div>
-                  <div className="flex items-center gap-3 mt-1">
-                    <span className="font-mono-num text-xl font-extrabold tracking-[0.18em] text-white">
+                  <div className="flex flex-wrap items-center gap-3 mt-1">
+                    <span className="font-mono-num text-xl font-extrabold tracking-[0.14em] text-white whitespace-nowrap">
                       PIN {state.pin}
                     </span>
                     <span className="text-[var(--text-secondary)]">|</span>
-                    <span className="font-mono-num text-xl font-extrabold tracking-[0.12em] text-[#F3DC94]">
+                    <span className="font-mono-num text-xl font-extrabold tracking-[0.1em] text-[#F3DC94] whitespace-nowrap">
                       {accessCode}
                     </span>
                   </div>
