@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Clock, Crown, Flame, Lock, Trophy, Users, Volume2, VolumeX } from "lucide-react";
+import { CheckCircle2, Clock, Crown, Flame, Lock, Music, Trophy, Users, Volume2, VolumeX } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxCard } from "@/components/LuxPrimitives";
@@ -34,9 +34,12 @@ function StageViewInner({ pin }: { pin: string }) {
   const [joinUrl, setJoinUrl] = useState("");
   const [remainingSec, setRemainingSec] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [musicRemainingSec, setMusicRemainingSec] = useState(0);
+  const [audioBlocked, setAudioBlocked] = useState(false);
 
   const prevPhaseRef = useRef<string | null>(null);
   const lastTickSecRef = useRef<number>(-1);
+  const musicIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (grantKey) {
@@ -46,9 +49,44 @@ function StageViewInner({ pin }: { pin: string }) {
     }
   }, [pin, grantKey]);
 
+  const startTwoMinuteBacksound = async () => {
+    await soundEngine.unlock();
+    const res = await soundEngine.startPodiumBacksound(120, () => {
+      setMusicRemainingSec(0);
+      if (musicIntervalRef.current) {
+        clearInterval(musicIntervalRef.current);
+        musicIntervalRef.current = null;
+      }
+    });
+    if (res.blocked) {
+      setAudioBlocked(true);
+      return;
+    }
+    setAudioBlocked(false);
+    setMusicRemainingSec(120);
+    if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+    musicIntervalRef.current = setInterval(() => {
+      setMusicRemainingSec((prev) => {
+        if (prev <= 1) {
+          if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopPodiumBacksound();
+      if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+    };
+  }, []);
+
   const toggleMute = () => {
-    soundEngine.muted = !muted;
-    setMuted(!muted);
+    const nextMuted = !muted;
+    soundEngine.setMuted(nextMuted);
+    setMuted(nextMuted);
   };
 
   useEffect(() => {
@@ -57,11 +95,14 @@ function StageViewInner({ pin }: { pin: string }) {
     if (prevPhaseRef.current !== phaseKey) {
       prevPhaseRef.current = phaseKey;
       if (state.phase === "QUESTION") {
+        soundEngine.stopPodiumBacksound();
+        setMusicRemainingSec(0);
         soundEngine.questionStart();
       } else if (state.phase === "REVEAL") {
         soundEngine.reveal();
       } else if (state.phase === "PODIUM") {
-        soundEngine.podiumFanfare();
+        // Play 2-minute (120s) celebratory corporate award backsound
+        startTwoMinuteBacksound();
         // Multi-stage ballroom golden confetti cannons synced with 3rd -> 2nd -> 1st reveal
         confetti({
           particleCount: 70,
@@ -142,10 +183,34 @@ function StageViewInner({ pin }: { pin: string }) {
         <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="lg" />
 
         <div className="flex items-center gap-3">
+          {state.phase === "PODIUM" && (audioBlocked || musicRemainingSec > 0) && (
+            <button
+              type="button"
+              onClick={audioBlocked ? startTwoMinuteBacksound : toggleMute}
+              className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
+                audioBlocked
+                  ? "lux-gold-gradient text-[#06080D] animate-pulse"
+                  : "lux-card border-[#D4AF37]/40 text-[#F3DC94]"
+              }`}
+            >
+              <Music className="w-4 h-4" />
+              <span>
+                {audioBlocked
+                  ? "Putar Backsound Podium (2:00)"
+                  : muted
+                    ? "Backsound Dimatikan"
+                    : `Backsound ${String(Math.floor(musicRemainingSec / 60)).padStart(2, "0")}:${String(
+                        musicRemainingSec % 60
+                      ).padStart(2, "0")}`}
+              </span>
+            </button>
+          )}
           <LuxCard className="px-4 py-2 flex items-center gap-2.5" spotlight={false}>
             <Users className="w-5 h-5 text-[#D4AF37]" />
             <span className="font-mono-num text-xl font-bold">{state.playerCount.toLocaleString("id-ID")}</span>
-            <span className="text-[10.5px] text-[var(--text-secondary)] uppercase tracking-[0.18em]">Peserta</span>
+            <span className="text-[10.5px] text-[var(--text-secondary)] uppercase tracking-[0.18em] ml-1">
+              Peserta
+            </span>
           </LuxCard>
           <LuxCard variant="gold" className="px-4 py-2 font-mono-num text-xl font-bold tracking-[0.2em] text-[#F3DC94]" spotlight={false}>
             PIN {state.pin}
@@ -634,7 +699,9 @@ function StageViewInner({ pin }: { pin: string }) {
                   className="max-w-5xl mx-auto pt-4"
                 >
                   <div className="text-[10.5px] uppercase tracking-[0.26em] text-[var(--text-secondary)] font-semibold mb-3">
-                    Daftar Pemenang Peringkat 4 – {Math.min(10, state.leaderboard.length)}
+                    {state.leaderboard.length === 4
+                      ? "Daftar Pemenang Peringkat 4"
+                      : `Daftar Pemenang Peringkat 4 – ${Math.min(10, state.leaderboard.length)}`}
                   </div>
                   <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-left">
                     {state.leaderboard.slice(3, 10).map((entry) => (
