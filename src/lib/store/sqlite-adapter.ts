@@ -4,9 +4,12 @@ import type Database from "better-sqlite3";
 import { evaluateAnswer } from "@/lib/scoring";
 import { roomEventBus } from "@/lib/events";
 import {
+  FINAL_LEADERBOARD_PAUSE_MS,
   LATE_GRACE_PERIOD_MS,
+  PODIUM_COUNTDOWN_MS,
   ROOM_TTL_SECONDS,
   START_SYNC_BUFFER_MS,
+  advanceTimedMetaIfExpired,
   toPublicQuestion,
   type CreateRoomResult,
   type HostActionInput,
@@ -202,7 +205,7 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       shuffleQuestions: quiz.settings.shuffleQuestions,
       shuffleOptions: quiz.settings.shuffleOptions,
       showScoreImmediately: quiz.settings.showScoreImmediately,
-      questionTimeSec: quiz.settings.questionTimeSec ?? 10,
+      sessionDurationMin: quiz.settings.sessionDurationMin ?? 10,
       selfPacedTotalTimeSec: quiz.settings.selfPacedTotalTimeSec,
       locked: false,
       phase: "LOBBY",
@@ -275,6 +278,10 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
     if (!room) return null;
     const { meta, questions } = room;
 
+    if (advanceTimedMetaIfExpired(meta, Date.now())) {
+      this.db.prepare("UPDATE rooms SET meta_json = ? WHERE pin = ?").run(JSON.stringify(meta), pin);
+    }
+
     const playerCountRow = this.db
       .prepare("SELECT COUNT(*) as c FROM players WHERE pin = ? AND kicked = 0")
       .get(pin) as { c: number };
@@ -306,7 +313,7 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       playerCount: playerCountRow.c,
       answeredCount: answeredCountRow.c,
       showScoreImmediately: meta.showScoreImmediately,
-      questionTimeSec: meta.questionTimeSec ?? 10,
+      sessionDurationMin: meta.sessionDurationMin ?? 10,
       selfPacedTotalTimeSec: meta.selfPacedTotalTimeSec,
       shuffleQuestions: meta.shuffleQuestions,
       shuffleOptions: meta.shuffleOptions,
@@ -355,6 +362,7 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
 
     if (
       meta.phase === "LEADERBOARD" ||
+      meta.phase === "COUNTDOWN" ||
       meta.phase === "PODIUM" ||
       (meta.mode === "SELF_PACED" && meta.phase === "QUESTION")
     ) {
@@ -451,6 +459,9 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
     if (!q) return { ok: false, status: 400, error: "Nomor soal tidak valid." };
 
     const now = Date.now();
+    if (advanceTimedMetaIfExpired(room.meta, now)) {
+      this.db.prepare("UPDATE rooms SET meta_json = ? WHERE pin = ?").run(JSON.stringify(room.meta), input.pin);
+    }
     let responseMs = 0;
 
     if (room.meta.mode === "LIVE") {
@@ -631,10 +642,11 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       }
       case "START_QUIZ": {
         if (meta.mode === "SELF_PACED") {
+          const durationMs = (meta.sessionDurationMin || 10) * 60_000;
           meta.phase = "QUESTION";
           meta.currentQuestionIndex = 0;
           meta.phaseStartedAt = now;
-          meta.phaseEndsAt = meta.selfPacedTotalTimeSec ? now + meta.selfPacedTotalTimeSec * 1000 : 0;
+          meta.phaseEndsAt = now + durationMs;
         } else {
           const firstQ = questions[0];
           meta.phase = "QUESTION";
@@ -647,9 +659,25 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       }
       case "NEXT_PHASE": {
         if (meta.mode === "SELF_PACED") {
-          meta.phase = "PODIUM";
-          meta.phaseStartedAt = now;
-          meta.phaseEndsAt = 0;
+          if (meta.phase === "LOBBY") {
+            const durationMs = (meta.sessionDurationMin || 10) * 60_000;
+            meta.phase = "QUESTION";
+            meta.currentQuestionIndex = 0;
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = now + durationMs;
+          } else if (meta.phase === "QUESTION") {
+            meta.phase = "LEADERBOARD";
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = now + FINAL_LEADERBOARD_PAUSE_MS;
+          } else if (meta.phase === "LEADERBOARD") {
+            meta.phase = "COUNTDOWN";
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = now + PODIUM_COUNTDOWN_MS;
+          } else if (meta.phase === "COUNTDOWN") {
+            meta.phase = "PODIUM";
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = 0;
+          }
           meta.version += 1;
           break;
         }

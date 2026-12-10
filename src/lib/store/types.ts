@@ -14,7 +14,9 @@ import type {
 
 export const ROOM_TTL_SECONDS = 60 * 60 * 24; // 24 hours ephemeral TTL
 export const START_SYNC_BUFFER_MS = 1500; // Synchronized start buffer for 2,000+ participants
-export const LATE_GRACE_PERIOD_MS = 2000; // Network grace window for answer submission
+export const LATE_GRACE_PERIOD_MS = 1500; // Network grace window for answer submission
+export const FINAL_LEADERBOARD_PAUSE_MS = 60_000; // 1 minute pause showing final standings before 10s countdown
+export const PODIUM_COUNTDOWN_MS = 10_000; // 10-second dramatic countdown before Podium reveal
 
 export interface CreateRoomResult {
   meta: RoomMeta;
@@ -104,4 +106,47 @@ export function toPublicQuestion(q: Question, index: number): PublicQuestion {
     timeLimitSec: q.timeLimitSec,
     points: q.points,
   };
+}
+
+/**
+ * Deterministic server-side timed phase state machine:
+ *   QUESTION (sessionDurationMin) -> LEADERBOARD (60s pause) -> COUNTDOWN (10s dramatic) -> PODIUM
+ * Returns true if meta mutated and must be persisted.
+ */
+export function advanceTimedMetaIfExpired(meta: RoomMeta, now: number): boolean {
+  if (meta.mode !== "SELF_PACED") return false;
+  let changed = false;
+
+  for (let guard = 0; guard < 4; guard++) {
+    if (meta.phase === "QUESTION" && meta.phaseEndsAt > 0 && now >= meta.phaseEndsAt) {
+      const boundary = meta.phaseEndsAt;
+      meta.phase = "LEADERBOARD";
+      meta.phaseStartedAt = boundary;
+      meta.phaseEndsAt = boundary + FINAL_LEADERBOARD_PAUSE_MS;
+      meta.version += 1;
+      changed = true;
+      continue;
+    }
+    if (meta.phase === "LEADERBOARD" && meta.phaseEndsAt > 0 && now >= meta.phaseEndsAt) {
+      const boundary = meta.phaseEndsAt;
+      meta.phase = "COUNTDOWN";
+      meta.phaseStartedAt = boundary;
+      meta.phaseEndsAt = boundary + PODIUM_COUNTDOWN_MS;
+      meta.version += 1;
+      changed = true;
+      continue;
+    }
+    if (meta.phase === "COUNTDOWN" && meta.phaseEndsAt > 0 && now >= meta.phaseEndsAt) {
+      const boundary = meta.phaseEndsAt;
+      meta.phase = "PODIUM";
+      meta.phaseStartedAt = boundary;
+      meta.phaseEndsAt = 0;
+      meta.version += 1;
+      changed = true;
+      continue;
+    }
+    break;
+  }
+
+  return changed;
 }

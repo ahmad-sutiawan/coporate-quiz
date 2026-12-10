@@ -15,7 +15,9 @@ class CorporateSoundEngine {
   private podiumStepTimer: ReturnType<typeof setInterval> | null = null;
   private podiumStopTimer: ReturnType<typeof setTimeout> | null = null;
   private customAudio: HTMLAudioElement | null = null;
+  private armedAudio: HTMLAudioElement | null = null;
   private isPodiumPlaying = false;
+  public audioArmed = false;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === "undefined") return null;
@@ -90,6 +92,82 @@ class CorporateSoundEngine {
     osc.stop(now + duration + 0.03);
   }
 
+  /**
+   * 1-click Stage Audio Pre-Arming (call inside a user click in Lobby):
+   * Silently warms up both AudioContext and the reusable HTMLAudioElement("/audio/podium.mp3")
+   * so that 10 minutes later when Countdown 10->1 & Podium arrive automatically,
+   * Chrome/Safari 100% permit autoplay without user intervention.
+   */
+  public async armStageAudio(): Promise<boolean> {
+    await this.unlock();
+    if (typeof window === "undefined") return false;
+    try {
+      if (!this.armedAudio) {
+        const audio = new Audio("/audio/podium.mp3");
+        audio.preload = "auto";
+        audio.loop = false;
+        this.armedAudio = audio;
+      }
+      this.armedAudio.muted = true;
+      this.armedAudio.volume = 0;
+      await this.armedAudio.play();
+      this.armedAudio.pause();
+      this.armedAudio.currentTime = 0;
+      this.armedAudio.muted = this.muted;
+      this.armedAudio.volume = 0.85;
+      this.audioArmed = true;
+      // Subtle confirmation chime
+      this.playTone(587.33, 0.14, "sine", 0.06, 0);
+      this.playTone(880, 0.2, "sine", 0.06, 0.09);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Dramatic 10 -> 1 countdown tension sound FX:
+   * - 10..4: Deep cinematic timpani sub-drop + precision metallic tick
+   * - 3..1 : Escalating pitch tension pulse + orchestral riser shimmer
+   */
+  public countdownBeat(secRemaining: number) {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const isFinalThree = secRemaining <= 3;
+
+    // 1. Deep cinematic sub-bass timpani thump
+    const subOsc = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    subOsc.type = "sine";
+    subOsc.frequency.setValueAtTime(isFinalThree ? 96 : 74, now);
+    subOsc.frequency.exponentialRampToValueAtTime(36, now + 0.32);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.exponentialRampToValueAtTime(isFinalThree ? 0.32 : 0.22, now + 0.015);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    subOsc.connect(subGain);
+    subGain.connect(ctx.destination);
+    subOsc.start(now);
+    subOsc.stop(now + 0.45);
+
+    // 2. Escalating brass/clock ping
+    const pingFreq =
+      secRemaining === 1
+        ? 1174.66
+        : secRemaining === 2
+          ? 987.77
+          : secRemaining === 3
+            ? 880.0
+            : 587.33 + (10 - secRemaining) * 28;
+    this.playTone(pingFreq, isFinalThree ? 0.42 : 0.16, isFinalThree ? "triangle" : "sine", isFinalThree ? 0.15 : 0.08, 0);
+
+    // 3. Dramatic harmonic riser chord on final 3 seconds
+    if (isFinalThree) {
+      this.playTone(pingFreq * 0.5, 0.55, "sawtooth", 0.055, 0.03);
+      this.playTone(pingFreq * 1.25, 0.45, "sine", 0.07, 0.08);
+    }
+  }
+
   tick(urgent = false) {
     this.playTone(urgent ? 880 : 620, 0.08, "triangle", urgent ? 0.09 : 0.045);
   }
@@ -123,9 +201,11 @@ class CorporateSoundEngine {
     this.stopPodiumBacksound();
 
     if (typeof window !== "undefined") {
-      const audio = new Audio("/audio/podium.mp3");
+      // Reuse the pre-armed HTMLAudioElement if available (guarantees autoplay in Chrome/Safari!)
+      const audio = this.armedAudio ?? new Audio("/audio/podium.mp3");
       audio.preload = "auto";
       audio.loop = false;
+      audio.currentTime = 0;
       audio.volume = 0.85;
       audio.muted = this.muted;
       this.customAudio = audio;
@@ -314,7 +394,9 @@ class CorporateSoundEngine {
     if (this.customAudio) {
       this.customAudio.pause();
       this.customAudio.currentTime = 0;
-      this.customAudio = null;
+      if (this.customAudio !== this.armedAudio) {
+        this.customAudio = null;
+      }
     }
   }
 }

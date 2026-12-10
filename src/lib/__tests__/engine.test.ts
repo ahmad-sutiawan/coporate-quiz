@@ -11,6 +11,11 @@ import {
 } from "@/lib/security";
 import { MemoryStoreAdapter } from "@/lib/store/memory-adapter";
 import { SqliteStoreAdapter } from "@/lib/store/sqlite-adapter";
+import {
+  FINAL_LEADERBOARD_PAUSE_MS,
+  PODIUM_COUNTDOWN_MS,
+  advanceTimedMetaIfExpired,
+} from "@/lib/store/types";
 import { QUIZ_PRESETS } from "@/data/presets";
 
 describe("BPS QUIZ Scoring Engine", () => {
@@ -261,5 +266,40 @@ describe("SqliteStoreAdapter (WAL Mode) — Persistent 2,000-Participant Concurr
     const active = await store.listActiveRooms();
     expect(active.length).toBe(1);
     expect(active[0].pin).toBe("777888");
+  });
+
+  it("auto-transitions QUESTION -> LEADERBOARD (60s) -> COUNTDOWN (10s) -> PODIUM cleanly", async () => {
+    const store = new MemoryStoreAdapter();
+    const pkg = structuredClone(QUIZ_PRESETS[0].pkg);
+    pkg.settings.mode = "SELF_PACED";
+    pkg.settings.sessionDurationMin = 10;
+    const hostHash = await sha256Hex("tm-host");
+    const code = generateAccessCode();
+    const grant = await computeAccessGrantKey("999111", code);
+
+    await store.createRoom("999111", pkg, hostHash, code, grant);
+    await store.applyHostAction({ pin: "999111", action: "START_QUIZ" });
+
+    const meta = (await store.getRoomMeta("999111"))!;
+    expect(meta.phase).toBe("QUESTION");
+    const sessionEnd = meta.phaseEndsAt;
+    expect(sessionEnd - meta.phaseStartedAt).toBe(10 * 60_000);
+
+    // 1. Right at session end -> transitions to LEADERBOARD (60s pause)
+    expect(advanceTimedMetaIfExpired(meta, sessionEnd)).toBe(true);
+    expect(meta.phase).toBe("LEADERBOARD");
+    expect(meta.phaseEndsAt).toBe(sessionEnd + FINAL_LEADERBOARD_PAUSE_MS);
+
+    // 2. Right after 60s pause -> transitions to COUNTDOWN (10s dramatic)
+    expect(advanceTimedMetaIfExpired(meta, sessionEnd + FINAL_LEADERBOARD_PAUSE_MS)).toBe(true);
+    expect(meta.phase).toBe("COUNTDOWN");
+    expect(meta.phaseEndsAt).toBe(sessionEnd + FINAL_LEADERBOARD_PAUSE_MS + PODIUM_COUNTDOWN_MS);
+
+    // 3. Right after 10s countdown -> transitions to PODIUM
+    expect(
+      advanceTimedMetaIfExpired(meta, sessionEnd + FINAL_LEADERBOARD_PAUSE_MS + PODIUM_COUNTDOWN_MS)
+    ).toBe(true);
+    expect(meta.phase).toBe("PODIUM");
+    expect(meta.phaseEndsAt).toBe(0);
   });
 });

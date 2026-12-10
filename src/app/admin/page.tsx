@@ -28,7 +28,7 @@ export default function AdminDashboardPage() {
   const [username, setUsername] = useState<string>("admin");
   const [customPin, setCustomPin] = useState("");
   const [customCode, setCustomCode] = useState("");
-  const [questionTimeSec, setQuestionTimeSec] = useState(10);
+  const [sessionDurationMin, setSessionDurationMin] = useState(10);
   const [activeRooms, setActiveRooms] = useState<ActiveRoomSummary[]>([]);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +67,7 @@ export default function AdminDashboardPage() {
     setError(null);
     try {
       const payload = structuredClone(preset.pkg);
-      payload.settings.questionTimeSec = Math.max(5, Math.min(180, questionTimeSec || 10));
+      payload.settings.sessionDurationMin = Math.max(1, Math.min(120, sessionDurationMin || 10));
       if (/^\d{6}$/.test(customPin.trim())) {
         payload.settings.customPin = customPin.trim();
       }
@@ -203,14 +203,14 @@ export default function AdminDashboardPage() {
               </div>
               <div>
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] mb-1">
-                  Waktu per Soal (detik — semua soal)
+                  Durasi Sesi Kuis (Menit)
                 </label>
                 <input
                   type="number"
-                  min={5}
-                  max={180}
-                  value={questionTimeSec}
-                  onChange={(e) => setQuestionTimeSec(Math.max(5, Math.min(180, Number(e.target.value) || 10)))}
+                  min={1}
+                  max={120}
+                  value={sessionDurationMin}
+                  onChange={(e) => setSessionDurationMin(Math.max(1, Math.min(120, Number(e.target.value) || 10)))}
                   className="w-full lux-input px-3.5 py-2.5 font-mono-num text-sm font-bold"
                 />
               </div>

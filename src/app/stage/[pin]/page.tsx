@@ -5,22 +5,26 @@ import { useSearchParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Clock, Crown, Flame, Lock, Music, Trophy, Users, Volume2, VolumeX } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Clock,
+  Crown,
+  Flame,
+  Lock,
+  Music,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxCard } from "@/components/LuxPrimitives";
 import { useRoomSync } from "@/hooks/useRoomSync";
-import { formatDurationMs } from "@/lib/format";
+import { formatCountdownSec, formatDurationMs } from "@/lib/format";
 import { soundEngine } from "@/lib/sound";
-
-const BAR_COLORS = [
-  "bg-[#D4AF37]",
-  "bg-sky-400",
-  "bg-emerald-400",
-  "bg-violet-400",
-  "bg-rose-400",
-  "bg-teal-400",
-];
 
 function StageViewInner({ pin }: { pin: string }) {
   const searchParams = useSearchParams();
@@ -32,14 +36,18 @@ function StageViewInner({ pin }: { pin: string }) {
     enabled: Boolean(grantKey),
     intervalMs: 1000,
   });
+
   const [joinUrl, setJoinUrl] = useState("");
   const [remainingSec, setRemainingSec] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [audioArmed, setAudioArmed] = useState(false);
   const [musicRemainingSec, setMusicRemainingSec] = useState(0);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [rankDeltas, setRankDeltas] = useState<Record<string, number>>({});
 
   const prevPhaseRef = useRef<string | null>(null);
-  const lastTickSecRef = useRef<number>(-1);
+  const lastCountdownSecRef = useRef<number>(-1);
+  const prevRanksRef = useRef<Record<string, number>>({});
   const musicIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const confettiIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -51,46 +59,59 @@ function StageViewInner({ pin }: { pin: string }) {
     }
   }, [pin, grantKey]);
 
-  const startTwoMinuteBacksound = () => {
-    soundEngine.startPodiumBacksound(120, () => {
-      setMusicRemainingSec(0);
-      if (musicIntervalRef.current) {
-        clearInterval(musicIntervalRef.current);
-        musicIntervalRef.current = null;
-      }
-    }).then((res) => {
-      if (res.blocked) {
-        setAudioBlocked(true);
-        return;
-      }
+  const handleArmAudio = async () => {
+    const ok = await soundEngine.armStageAudio();
+    if (ok) {
+      setAudioArmed(true);
       setAudioBlocked(false);
-      setMusicRemainingSec(120);
-      if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
-      musicIntervalRef.current = setInterval(() => {
-        setMusicRemainingSec((prev) => {
-          if (prev <= 1) {
-            if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    });
+    }
   };
 
-  // Pre-unlock audio on any first interaction on the Stage tab (and auto-start if blocked on PODIUM)
+  const startTwoMinuteBacksound = () => {
+    soundEngine
+      .startPodiumBacksound(120, () => {
+        setMusicRemainingSec(0);
+        if (musicIntervalRef.current) {
+          clearInterval(musicIntervalRef.current);
+          musicIntervalRef.current = null;
+        }
+      })
+      .then((res) => {
+        if (res.blocked) {
+          setAudioBlocked(true);
+          return;
+        }
+        setAudioBlocked(false);
+        setAudioArmed(true);
+        setMusicRemainingSec(120);
+        if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+        musicIntervalRef.current = setInterval(() => {
+          setMusicRemainingSec((prev) => {
+            if (prev <= 1) {
+              if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+      });
+  };
+
+  // Any first click/keydown on Stage tab arms audio so Countdown & Podium autoplay 100%
   useEffect(() => {
-    const onFirstGesture = () => {
-      soundEngine.unlock();
+    const onGesture = () => {
+      if (!soundEngine.audioArmed) {
+        handleArmAudio();
+      }
       if (state?.phase === "PODIUM" && audioBlocked) {
         startTwoMinuteBacksound();
       }
     };
-    window.addEventListener("pointerdown", onFirstGesture, { passive: true });
-    window.addEventListener("keydown", onFirstGesture, { passive: true });
+    window.addEventListener("pointerdown", onGesture, { passive: true });
+    window.addEventListener("keydown", onGesture, { passive: true });
     return () => {
-      window.removeEventListener("pointerdown", onFirstGesture);
-      window.removeEventListener("keydown", onFirstGesture);
+      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
     };
   }, [state?.phase, audioBlocked]);
 
@@ -108,11 +129,37 @@ function StageViewInner({ pin }: { pin: string }) {
     setMuted(nextMuted);
   };
 
+  // Track rank overtakes (salip-menyalip) for live delta badges
+  useEffect(() => {
+    const board = state?.leaderboard;
+    if (!board || board.length === 0) return;
+
+    const prev = prevRanksRef.current;
+    const nextDeltas: Record<string, number> = {};
+    const nextMap: Record<string, number> = {};
+
+    for (const entry of board) {
+      nextMap[entry.playerId] = entry.rank;
+      if (prev[entry.playerId] !== undefined) {
+        const diff = prev[entry.playerId] - entry.rank; // positive = moved UP!
+        if (diff !== 0) nextDeltas[entry.playerId] = diff;
+      }
+    }
+
+    prevRanksRef.current = nextMap;
+    if (Object.keys(nextDeltas).length > 0) {
+      setRankDeltas(nextDeltas);
+    }
+  }, [state?.leaderboard]);
+
+  // Phase transition sound & confetti controller
   useEffect(() => {
     if (!state) return;
     const phaseKey = `${state.phase}:${state.currentQuestionIndex}`;
     if (prevPhaseRef.current !== phaseKey) {
       prevPhaseRef.current = phaseKey;
+      lastCountdownSecRef.current = -1;
+
       if (state.phase === "LOBBY" || state.phase === "QUESTION") {
         soundEngine.stopPodiumBacksound();
         setMusicRemainingSec(0);
@@ -123,10 +170,9 @@ function StageViewInner({ pin }: { pin: string }) {
         if (state.phase === "QUESTION") {
           soundEngine.questionStart();
         }
-      } else if (state.phase === "REVEAL") {
+      } else if (state.phase === "LEADERBOARD") {
         soundEngine.reveal();
       } else if (state.phase === "PODIUM") {
-        // Play 2-minute (120s) celebratory corporate award backsound
         startTwoMinuteBacksound();
 
         const firePoppers = (wave: number) => {
@@ -156,7 +202,6 @@ function StageViewInner({ pin }: { pin: string }) {
           }
         };
 
-        // Initial grand burst + repeating party poppers every 3.2s during PODIUM
         let wave = 0;
         firePoppers(wave++);
         setTimeout(() => firePoppers(wave++), 1500);
@@ -168,21 +213,31 @@ function StageViewInner({ pin }: { pin: string }) {
     }
   }, [state]);
 
+  // Unified server-synced countdown ticker for QUESTION, LEADERBOARD (60s pause), and COUNTDOWN (10 -> 1)
   useEffect(() => {
-    if (!state || state.phase !== "QUESTION" || state.phaseEndsAt <= 0) {
+    if (!state || state.phaseEndsAt <= 0) {
       setRemainingSec(0);
       return;
     }
     const tick = () => {
       const diff = Math.max(0, Math.ceil((state.phaseEndsAt - getServerNow()) / 1000));
       setRemainingSec(diff);
-      if (diff > 0 && diff <= 5 && diff !== lastTickSecRef.current) {
-        lastTickSecRef.current = diff;
+
+      if (state.phase === "COUNTDOWN" && diff > 0 && diff <= 10 && diff !== lastCountdownSecRef.current) {
+        lastCountdownSecRef.current = diff;
+        soundEngine.countdownBeat(diff);
+      } else if (
+        state.phase === "QUESTION" &&
+        diff > 0 &&
+        diff <= 10 &&
+        diff !== lastCountdownSecRef.current
+      ) {
+        lastCountdownSecRef.current = diff;
         soundEngine.tick(diff <= 3);
       }
     };
     tick();
-    const id = setInterval(tick, 200);
+    const id = setInterval(tick, 150);
     return () => clearInterval(id);
   }, [state, getServerNow]);
 
@@ -217,10 +272,27 @@ function StageViewInner({ pin }: { pin: string }) {
       <DynamicLuxBackground theme={state.theme} intensity="stage" />
 
       {/* Stage Header */}
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="lg" />
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Audio Pre-Arm Pill (Lobby / Question / Leaderboard) */}
+          {state.phase !== "PODIUM" && (
+            <button
+              type="button"
+              onClick={handleArmAudio}
+              className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
+                audioArmed
+                  ? "bg-emerald-500/15 border border-emerald-500/35 text-emerald-300"
+                  : "lux-gold-gradient text-[#06080D] animate-pulse"
+              }`}
+            >
+              {audioArmed ? <CheckCircle2 className="w-4 h-4" /> : <Music className="w-4 h-4" />}
+              <span>{audioArmed ? "Audio Panggung Siap" : "Aktifkan Audio Panggung"}</span>
+            </button>
+          )}
+
+          {/* Podium Music Status */}
           {state.phase === "PODIUM" && (audioBlocked || musicRemainingSec > 0) && (
             <button
               type="button"
@@ -234,15 +306,28 @@ function StageViewInner({ pin }: { pin: string }) {
               <Music className="w-4 h-4" />
               <span>
                 {audioBlocked
-                  ? "Putar Backsound Podium (2:00)"
+                  ? "Putar Backsound (2:00)"
                   : muted
                     ? "Backsound Dimatikan"
-                    : `Backsound ${String(Math.floor(musicRemainingSec / 60)).padStart(2, "0")}:${String(
-                        musicRemainingSec % 60
-                      ).padStart(2, "0")}`}
+                    : `Backsound ${formatCountdownSec(musicRemainingSec)}`}
               </span>
             </button>
           )}
+
+          {/* Global Session Countdown Clock in Header during QUESTION */}
+          {state.phase === "QUESTION" && state.phaseEndsAt > 0 && (
+            <div
+              className={`px-5 py-2 rounded-md font-mono-num text-2xl font-extrabold flex items-center gap-2 border ${
+                remainingSec <= 60
+                  ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
+                  : "lux-gold-gradient text-[#06080D] border-transparent"
+              }`}
+            >
+              <Clock className="w-5 h-5" />
+              <span>{formatCountdownSec(remainingSec)}</span>
+            </div>
+          )}
+
           <LuxCard className="px-4 py-2 flex items-center gap-2.5" spotlight={false}>
             <Users className="w-5 h-5 text-[#D4AF37]" />
             <span className="font-mono-num text-xl font-bold">{state.playerCount.toLocaleString("id-ID")}</span>
@@ -250,9 +335,15 @@ function StageViewInner({ pin }: { pin: string }) {
               Peserta
             </span>
           </LuxCard>
-          <LuxCard variant="gold" className="px-4 py-2 font-mono-num text-xl font-bold tracking-[0.2em] text-[#F3DC94]" spotlight={false}>
+
+          <LuxCard
+            variant="gold"
+            className="px-4 py-2 font-mono-num text-xl font-bold tracking-[0.2em] text-[#F3DC94]"
+            spotlight={false}
+          >
             PIN {state.pin}
           </LuxCard>
+
           <button
             type="button"
             onClick={toggleMute}
@@ -265,7 +356,7 @@ function StageViewInner({ pin }: { pin: string }) {
       </header>
 
       {/* Main Stage Arena */}
-      <section className="flex-1 flex items-center justify-center py-8">
+      <section className="flex-1 flex items-center justify-center py-6">
         <AnimatePresence mode="wait">
           {/* STAGE: LOBBY */}
           {state.phase === "LOBBY" && (
@@ -277,9 +368,16 @@ function StageViewInner({ pin }: { pin: string }) {
               className="max-w-6xl w-full grid lg:grid-cols-12 gap-10 items-center"
             >
               <div className="lg:col-span-7 space-y-6">
-                <span className="inline-block px-4 py-1.5 rounded-sm bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#F3DC94] text-xs font-semibold uppercase tracking-[0.26em]">
-                  {state.mode === "LIVE" ? "Live Executive Event" : "Self-Paced Assessment"}
-                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-block px-4 py-1.5 rounded-sm bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#F3DC94] text-xs font-semibold uppercase tracking-[0.26em]">
+                    Live Racing Quiz
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm lux-card text-xs font-mono-num text-sky-300 font-semibold">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Durasi {state.sessionDurationMin ?? 10} Menit • {state.totalQuestions} Soal</span>
+                  </span>
+                </div>
+
                 <h1 className="font-display text-4xl lg:text-6xl font-bold tracking-tight leading-[1.08]">
                   {state.title}
                 </h1>
@@ -318,7 +416,7 @@ function StageViewInner({ pin }: { pin: string }) {
                     Scan QR untuk Akses Langsung
                   </div>
                   <div className="bg-white p-5 rounded-sm inline-block shadow-2xl">
-                    <QRCodeSVG value={joinUrl || `https://bps-quiz.app/play/${state.pin}`} size={220} level="M" />
+                    <QRCodeSVG value={joinUrl || `https://quiz.besibps.com/play/${state.pin}`} size={220} level="M" />
                   </div>
                   <div>
                     <div className="text-[11px] uppercase tracking-[0.24em] text-[var(--text-secondary)]">
@@ -333,233 +431,143 @@ function StageViewInner({ pin }: { pin: string }) {
             </motion.div>
           )}
 
-          {/* STAGE: QUESTION — SELF_PACED LIVE RACING LEADERBOARD */}
-          {state.phase === "QUESTION" && state.mode === "SELF_PACED" && (
+          {/* STAGE: QUESTION — LIVE REALTIME RACING LEADERBOARD (SALIP-MENYALIP TANPA REFRESH!) */}
+          {state.phase === "QUESTION" && (
             <motion.div
-              key="stage-self-paced-race"
+              key="stage-live-race"
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="max-w-5xl w-full space-y-6"
+              className="max-w-5xl w-full space-y-5"
             >
-              <div className="text-center space-y-2">
-                <span className="inline-block px-4 py-1 rounded-sm bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold uppercase tracking-[0.24em]">
-                  Sesi Sedang Berlangsung • {state.totalQuestions} Soal
-                </span>
-                <h2 className="font-display text-3xl lg:text-5xl font-extrabold tracking-tight">
-                  Klasemen Live — Top 10
-                </h2>
-                <p className="text-sm text-[var(--text-secondary)]">
-                  Peserta sedang mengerjakan soal secara langsung di perangkat masing-masing
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                {(state.leaderboard ?? []).slice(0, 10).map((entry) => (
-                  <div
-                    key={entry.playerId}
-                    className={`lux-card rounded-md px-6 py-3.5 flex items-center justify-between gap-4 transition-all ${
-                      entry.rank === 1 ? "border-[#D4AF37] bg-[#D4AF37]/10" : ""
-                    }`}
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <span
-                        className={`w-9 h-9 rounded-sm font-mono-num font-extrabold text-base flex items-center justify-center shrink-0 ${
-                          entry.rank === 1
-                            ? "lux-gold-gradient text-[#06080D]"
-                            : "bg-white/[0.08] text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {entry.rank}
-                      </span>
-                      <div className="truncate">
-                        <div className="font-display font-bold text-lg truncate">{entry.name}</div>
-                        <div className="text-xs text-[var(--text-secondary)] truncate">
-                          {entry.unit || entry.email}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-4 shrink-0">
-                      <span className="text-xs font-mono-num text-sky-300 inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {formatDurationMs(entry.totalResponseMs)}
-                      </span>
-                      <span className="text-xs font-mono-num text-emerald-400">
-                        {entry.correctCount}/{state.totalQuestions} Benar
-                      </span>
-                      <span className="font-mono-num text-2xl font-extrabold text-[#F3DC94]">
-                        {entry.score.toLocaleString("id-ID")}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-                {(state.leaderboard ?? []).length === 0 && (
-                  <LuxCard className="p-10 text-center text-sm text-[var(--text-secondary)]">
-                    Menunggu jawaban pertama masuk dari peserta...
-                  </LuxCard>
-                )}
-              </div>
-            </motion.div>
-          )}
-
-          {/* STAGE: QUESTION (LIVE MODE) */}
-          {state.phase === "QUESTION" && state.currentQuestion && (
-            <motion.div
-              key={`stage-q-${state.currentQuestionIndex}`}
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -24 }}
-              className="max-w-5xl w-full space-y-8"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <span className="px-4 py-2 rounded-sm lux-card font-mono-num text-sm font-bold tracking-[0.2em] text-[#F3DC94]">
-                  SOAL {state.currentQuestionIndex + 1} / {state.totalQuestions}
-                </span>
-
-                <div className="flex items-center gap-4">
-                  <LuxCard className="px-5 py-2 text-center" spotlight={false}>
-                    <div className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">
-                      Menjawab
-                    </div>
-                    <div className="font-mono-num text-2xl font-bold text-emerald-400">
-                      {state.answeredCount.toLocaleString("id-ID")}
-                    </div>
-                  </LuxCard>
-                  <div
-                    className={`px-6 py-2.5 rounded-md font-mono-num text-4xl font-extrabold flex items-center gap-2 ${
-                      remainingSec <= 5
-                        ? "bg-rose-500/20 text-rose-300 border border-rose-500/50 animate-pulse"
-                        : "lux-gold-gradient text-[#06080D]"
-                    }`}
-                  >
-                    <Clock className="w-7 h-7" />
-                    <span>{remainingSec}</span>
-                  </div>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+                <div>
+                  <span className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold uppercase tracking-[0.22em]">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    <span>Live Racing Klasemen • Realtime</span>
+                  </span>
+                  <h2 className="font-display text-3xl lg:text-4xl font-extrabold tracking-tight mt-2">
+                    {state.title}
+                  </h2>
+                </div>
+                <div className="text-xs text-[var(--text-secondary)] font-mono-num">
+                  Urutan: Jawaban Benar → Waktu Tercepat
                 </div>
               </div>
 
-              <LuxCard variant="gold" corners className="p-10 text-center">
-                <h2 className="font-display text-3xl lg:text-5xl font-bold leading-snug whitespace-pre-line">
-                  {state.currentQuestion.prompt}
-                </h2>
-              </LuxCard>
-
-              {state.currentQuestion.options.length > 0 && (
-                <div className="grid sm:grid-cols-2 gap-4">
-                  {state.currentQuestion.options.map((opt, idx) => (
+              <div className="space-y-2.5">
+                {(state.leaderboard ?? []).slice(0, 10).map((entry) => {
+                  const delta = rankDeltas[entry.playerId] ?? 0;
+                  const pct = Math.min(100, Math.round((entry.correctCount / Math.max(1, state.totalQuestions)) * 100));
+                  return (
                     <motion.div
-                      key={opt.id}
-                      initial={{ opacity: 0, x: idx % 2 === 0 ? -16 : 16 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: idx * 0.08 }}
-                      className="lux-card rounded-md p-6 flex items-center gap-5 border-l-[3px]"
-                      style={{
-                        borderLeftColor:
-                          idx === 0 ? "#D4AF37" : idx === 1 ? "#38BDF8" : idx === 2 ? "#34D399" : "#A78BFA",
-                      }}
+                      key={entry.playerId}
+                      layout
+                      transition={{ type: "spring", stiffness: 280, damping: 28 }}
+                      className={`lux-card rounded-md px-5 py-3.5 relative overflow-hidden ${
+                        entry.rank === 1
+                          ? "border-[#D4AF37] bg-[#D4AF37]/12 shadow-[0_0_30px_-12px_rgba(212,175,55,0.45)]"
+                          : entry.rank === 2
+                            ? "border-slate-300/35"
+                            : entry.rank === 3
+                              ? "border-amber-600/40"
+                              : ""
+                      }`}
                     >
-                      <span className="w-12 h-12 rounded-sm bg-white/[0.08] font-mono-num font-bold text-xl flex items-center justify-center shrink-0">
-                        {opt.id}
-                      </span>
-                      <span className="font-display text-xl lg:text-2xl font-semibold">{opt.text}</span>
-                    </motion.div>
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          )}
-
-          {/* STAGE: REVEAL */}
-          {state.phase === "REVEAL" && state.currentQuestion && state.reveal && (
-            <motion.div
-              key="stage-reveal"
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="max-w-5xl w-full space-y-6"
-            >
-              <LuxCard variant="gold" corners className="p-8 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs uppercase tracking-[0.24em] text-[#D4AF37] font-bold">
-                    Pembahasan &amp; Distribusi Jawaban
-                  </span>
-                  <span className="font-mono-num text-sm text-emerald-400 font-bold">
-                    {state.reveal.correctCount.toLocaleString("id-ID")} /{" "}
-                    {state.reveal.totalAnswered.toLocaleString("id-ID")} Benar
-                  </span>
-                </div>
-                <h2 className="font-display text-2xl lg:text-3xl font-bold">{state.currentQuestion.prompt}</h2>
-                {state.reveal.explanation && (
-                  <p className="text-base text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-3">
-                    {state.reveal.explanation}
-                  </p>
-                )}
-              </LuxCard>
-
-              {state.currentQuestion.options.length > 0 ? (
-                <div className="space-y-3">
-                  {state.currentQuestion.options.map((opt, idx) => {
-                    const count = state.reveal?.distribution[opt.id] ?? 0;
-                    const total = Math.max(1, state.reveal?.totalAnswered ?? 1);
-                    const pct = Math.round((count / total) * 100);
-                    const isCorrect = state.reveal?.correctOptionIds.includes(opt.id);
-
-                    return (
+                      {/* Subtle progress background bar */}
                       <div
-                        key={opt.id}
-                        className={`lux-card rounded-md p-5 space-y-2.5 ${
-                          isCorrect ? "ring-1 ring-emerald-400 bg-emerald-500/10" : "opacity-80"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-3">
-                            <span className="font-mono-num font-bold text-lg text-[#D4AF37]">{opt.id}.</span>
-                            <span className="font-display font-semibold text-lg">{opt.text}</span>
-                            {isCorrect && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
+                        className="absolute inset-y-0 left-0 bg-[#D4AF37]/[0.06] pointer-events-none transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+
+                      <div className="relative z-10 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-4 min-w-0">
+                          <span
+                            className={`w-10 h-10 rounded-sm font-mono-num font-extrabold text-lg flex items-center justify-center shrink-0 ${
+                              entry.rank === 1
+                                ? "lux-gold-gradient text-[#06080D]"
+                                : entry.rank === 2
+                                  ? "bg-slate-200/20 text-slate-100"
+                                  : entry.rank === 3
+                                    ? "bg-amber-600/25 text-amber-300"
+                                    : "bg-white/[0.07] text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {entry.rank}
+                          </span>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-display font-bold text-lg lg:text-xl truncate">
+                                {entry.name}
+                              </span>
+                              {delta > 0 && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-emerald-500/20 text-emerald-300 font-mono-num text-[11px] font-bold">
+                                  <ArrowUp className="w-3 h-3" />
+                                  {delta}
+                                </span>
+                              )}
+                              {delta < 0 && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-rose-500/15 text-rose-300 font-mono-num text-[11px] font-bold">
+                                  <ArrowDown className="w-3 h-3" />
+                                  {Math.abs(delta)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[var(--text-secondary)] truncate">
+                              {entry.unit || entry.email}
+                            </div>
                           </div>
-                          <span className="font-mono-num font-bold text-lg">
-                            {count.toLocaleString("id-ID")} ({pct}%)
+                        </div>
+
+                        <div className="flex items-center gap-5 shrink-0 font-mono-num">
+                          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-sky-300 font-semibold">
+                            <Clock className="w-3.5 h-3.5" />
+                            {formatDurationMs(entry.totalResponseMs)}
+                          </span>
+                          <span className="px-2.5 py-1 rounded-sm bg-emerald-500/15 text-emerald-300 text-xs font-bold">
+                            {entry.correctCount}/{state.totalQuestions} Benar
+                          </span>
+                          <span className="text-2xl font-extrabold text-[#F3DC94] min-w-[84px] text-right">
+                            {entry.score.toLocaleString("id-ID")}
                           </span>
                         </div>
-                        <div className="w-full h-2.5 rounded-sm bg-white/10 overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${pct}%` }}
-                            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                            className={`h-full rounded-sm ${
-                              isCorrect ? "bg-emerald-400" : BAR_COLORS[idx % BAR_COLORS.length]
-                            }`}
-                          />
-                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <LuxCard variant="gold" corners className="p-8 text-center">
-                  <div className="text-xs uppercase tracking-[0.24em] text-emerald-400 font-bold mb-2">
-                    Jawaban Benar
-                  </div>
-                  <div className="font-display text-3xl font-extrabold text-emerald-300">
-                    {state.reveal.acceptedTexts?.join("  •  ")}
-                  </div>
-                </LuxCard>
-              )}
+                    </motion.div>
+                  );
+                })}
+                {(state.leaderboard ?? []).length === 0 && (
+                  <LuxCard className="p-12 text-center text-base text-[var(--text-secondary)]">
+                    Kuis telah dimulai! Menunggu peserta pertama mencetak poin...
+                  </LuxCard>
+                )}
+              </div>
             </motion.div>
           )}
 
-          {/* STAGE: LEADERBOARD */}
+          {/* STAGE: LEADERBOARD — JEDA 1 MENIT KLASEMEN AKHIR SEBELUM COUNTDOWN 10 -> 1 */}
           {state.phase === "LEADERBOARD" && (
             <motion.div
-              key="stage-lb"
+              key="stage-final-lb"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="max-w-4xl w-full space-y-6"
+              className="max-w-5xl w-full space-y-6"
             >
-              <div className="text-center space-y-2">
-                <Trophy className="w-11 h-11 text-[#D4AF37] mx-auto" />
-                <h2 className="font-display text-4xl font-bold tracking-tight">Klasemen Sementara — Top 10</h2>
+              <div className="text-center space-y-2.5">
+                <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-sm bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold uppercase tracking-[0.24em]">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Waktu Sesi Habis • Semua Jawaban Terkunci</span>
+                </span>
+                <h2 className="font-display text-4xl lg:text-5xl font-extrabold tracking-tight">
+                  Klasemen Akhir — Top 10
+                </h2>
+                {state.phaseEndsAt > 0 && (
+                  <div className="inline-flex items-center gap-2 px-5 py-2 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F3DC94] font-mono-num text-sm font-bold">
+                    <Clock className="w-4 h-4" />
+                    <span>Menuju Hitung Mundur Podium dalam {formatCountdownSec(remainingSec)}</span>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -569,7 +577,7 @@ function StageViewInner({ pin }: { pin: string }) {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: idx * 0.05 }}
-                    className={`lux-card rounded-md px-6 py-4 flex items-center justify-between gap-4 ${
+                    className={`lux-card rounded-md px-6 py-3.5 flex items-center justify-between gap-4 ${
                       entry.rank === 1 ? "border-[#D4AF37] bg-[#D4AF37]/10" : ""
                     }`}
                   >
@@ -585,25 +593,93 @@ function StageViewInner({ pin }: { pin: string }) {
                       </span>
                       <div className="truncate">
                         <div className="font-display font-bold text-xl truncate">{entry.name}</div>
-                        {entry.unit && (
-                          <div className="text-xs text-[var(--text-secondary)] truncate">{entry.unit}</div>
-                        )}
+                        <div className="text-xs text-[var(--text-secondary)] truncate">
+                          {entry.unit || entry.email}
+                        </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4 shrink-0">
+                    <div className="flex items-center gap-4 shrink-0 font-mono-num">
+                      <span className="text-xs text-sky-300 inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        {formatDurationMs(entry.totalResponseMs)}
+                      </span>
+                      <span className="text-xs text-emerald-400">
+                        {entry.correctCount}/{state.totalQuestions} Benar
+                      </span>
                       {entry.streak >= 2 && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-amber-500/15 text-amber-300 text-xs font-bold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-amber-500/15 text-amber-300 text-xs font-bold">
                           <Flame className="w-3.5 h-3.5" />
                           {entry.streak}x
                         </span>
                       )}
-                      <span className="font-mono-num text-2xl font-extrabold text-[#F3DC94]">
+                      <span className="text-2xl font-extrabold text-[#F3DC94]">
                         {entry.score.toLocaleString("id-ID")}
                       </span>
                     </div>
                   </motion.div>
                 ))}
               </div>
+            </motion.div>
+          )}
+
+          {/* STAGE: COUNTDOWN — DRAMATIC FULLSCREEN 10 -> 1 BEFORE PODIUM */}
+          {state.phase === "COUNTDOWN" && (
+            <motion.div
+              key="stage-dramatic-countdown"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="relative flex flex-col items-center justify-center text-center w-full py-12"
+            >
+              <motion.span
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="text-xs sm:text-sm uppercase tracking-[0.38em] text-[#D4AF37] font-bold mb-6"
+              >
+                {remainingSec <= 3 ? "BERSIAP... JUARA AKAN DIUMUMKAN!" : "MENYIAPKAN PODIUM JUARA"}
+              </motion.span>
+
+              <div className="relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80">
+                {/* Expanding golden shockwave rings */}
+                <motion.div
+                  key={`ring1-${remainingSec}`}
+                  initial={{ scale: 0.65, opacity: 0.9 }}
+                  animate={{ scale: 2.1, opacity: 0 }}
+                  transition={{ duration: 0.95, ease: "easeOut" }}
+                  className={`absolute inset-0 rounded-full border-2 ${
+                    remainingSec <= 3 ? "border-[#F3DC94]" : "border-[#D4AF37]/70"
+                  }`}
+                />
+                <motion.div
+                  key={`ring2-${remainingSec}`}
+                  initial={{ scale: 0.8, opacity: 0.7 }}
+                  animate={{ scale: 1.65, opacity: 0 }}
+                  transition={{ duration: 0.85, delay: 0.1, ease: "easeOut" }}
+                  className="absolute inset-4 rounded-full border border-[#D4AF37]/50"
+                />
+
+                {/* Giant Dramatic Countdown Numeral */}
+                <AnimatePresence mode="popLayout">
+                  <motion.div
+                    key={remainingSec}
+                    initial={{ scale: 2.2, opacity: 0, filter: "blur(8px)" }}
+                    animate={{ scale: 1, opacity: 1, filter: "blur(0px)" }}
+                    exit={{ scale: 0.45, opacity: 0, filter: "blur(6px)" }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                    className={`font-mono-num font-extrabold leading-none select-none ${
+                      remainingSec <= 3
+                        ? "text-[160px] sm:text-[210px] lux-gold-text drop-shadow-[0_0_50px_rgba(212,175,55,0.85)]"
+                        : "text-[130px] sm:text-[180px] text-white drop-shadow-[0_0_30px_rgba(212,175,55,0.45)]"
+                    }`}
+                  >
+                    {Math.max(1, remainingSec)}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+
+              <p className="font-editorial italic text-2xl sm:text-3xl text-[var(--text-secondary)] mt-8">
+                {state.title}
+              </p>
             </motion.div>
           )}
 
@@ -628,9 +704,8 @@ function StageViewInner({ pin }: { pin: string }) {
                 </h2>
               </motion.div>
 
-              {/* Staged Architectural Pedestals: 2nd (Left) | 1st (Center Tallest) | 3rd (Right) */}
               <div className="grid md:grid-cols-3 gap-5 items-end pt-4 max-w-5xl mx-auto">
-                {/* 2nd Place (Silver) */}
+                {/* 2nd Place */}
                 {state.leaderboard?.[1] && (
                   <motion.div
                     initial={{ opacity: 0, y: 70 }}
@@ -652,7 +727,9 @@ function StageViewInner({ pin }: { pin: string }) {
                         {state.leaderboard[1].score.toLocaleString("id-ID")}
                       </div>
                       <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1 flex items-center justify-center gap-2">
-                        <span>{state.leaderboard[1].correctCount}/{state.totalQuestions} Benar</span>
+                        <span>
+                          {state.leaderboard[1].correctCount}/{state.totalQuestions} Benar
+                        </span>
                         <span>•</span>
                         <span className="text-sky-300 inline-flex items-center gap-1">
                           <Clock className="w-3 h-3" />
@@ -666,7 +743,7 @@ function StageViewInner({ pin }: { pin: string }) {
                   </motion.div>
                 )}
 
-                {/* 1st Place (Grand Champion Gold) */}
+                {/* 1st Place */}
                 {state.leaderboard?.[0] && (
                   <motion.div
                     initial={{ opacity: 0, y: 95, scale: 0.94 }}
@@ -712,7 +789,7 @@ function StageViewInner({ pin }: { pin: string }) {
                   </motion.div>
                 )}
 
-                {/* 3rd Place (Bronze) */}
+                {/* 3rd Place */}
                 {state.leaderboard?.[2] && (
                   <motion.div
                     initial={{ opacity: 0, y: 60 }}
@@ -734,7 +811,9 @@ function StageViewInner({ pin }: { pin: string }) {
                         {state.leaderboard[2].score.toLocaleString("id-ID")}
                       </div>
                       <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1 flex items-center justify-center gap-2">
-                        <span>{state.leaderboard[2].correctCount}/{state.totalQuestions} Benar</span>
+                        <span>
+                          {state.leaderboard[2].correctCount}/{state.totalQuestions} Benar
+                        </span>
                         <span>•</span>
                         <span className="text-sky-300 inline-flex items-center gap-1">
                           <Clock className="w-3 h-3" />
@@ -749,7 +828,6 @@ function StageViewInner({ pin }: { pin: string }) {
                 )}
               </div>
 
-              {/* Runner-Up / Complete Top-10 Winners Strip (#4 - #10) */}
               {state.leaderboard && state.leaderboard.length > 3 && (
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
@@ -795,7 +873,7 @@ function StageViewInner({ pin }: { pin: string }) {
         </AnimatePresence>
       </section>
 
-      {/* Prominent Autoplay Unlock Banner if browser blocked Podium MP3 */}
+      {/* Emergency Autoplay Fallback Button if operator never clicked during Lobby */}
       {state.phase === "PODIUM" && audioBlocked && (
         <div className="fixed bottom-6 inset-x-0 flex justify-center z-40 px-4">
           <button

@@ -1,9 +1,12 @@
 import { evaluateAnswer } from "@/lib/scoring";
 import { roomEventBus } from "@/lib/events";
 import {
+  FINAL_LEADERBOARD_PAUSE_MS,
   LATE_GRACE_PERIOD_MS,
+  PODIUM_COUNTDOWN_MS,
   ROOM_TTL_SECONDS,
   START_SYNC_BUFFER_MS,
+  advanceTimedMetaIfExpired,
   toPublicQuestion,
   type CreateRoomResult,
   type HostActionInput,
@@ -119,7 +122,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       playerCount: activePlayers.length,
       answeredCount: currentAnsMap?.size ?? 0,
       showScoreImmediately: meta.showScoreImmediately,
-      questionTimeSec: meta.questionTimeSec ?? 10,
+      sessionDurationMin: meta.sessionDurationMin ?? 10,
       selfPacedTotalTimeSec: meta.selfPacedTotalTimeSec,
       shuffleQuestions: meta.shuffleQuestions,
       shuffleOptions: meta.shuffleOptions,
@@ -168,6 +171,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
 
     if (
       meta.phase === "LEADERBOARD" ||
+      meta.phase === "COUNTDOWN" ||
       meta.phase === "PODIUM" ||
       (meta.mode === "SELF_PACED" && meta.phase === "QUESTION")
     ) {
@@ -199,7 +203,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       shuffleQuestions: quiz.settings.shuffleQuestions,
       shuffleOptions: quiz.settings.shuffleOptions,
       showScoreImmediately: quiz.settings.showScoreImmediately,
-      questionTimeSec: quiz.settings.questionTimeSec ?? 10,
+      sessionDurationMin: quiz.settings.sessionDurationMin ?? 10,
       selfPacedTotalTimeSec: quiz.settings.selfPacedTotalTimeSec,
       locked: false,
       phase: "LOBBY",
@@ -239,6 +243,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
   async getPublicState(pin: string): Promise<RoomPublicState | null> {
     const room = this.getRoom(pin);
     if (!room) return null;
+    advanceTimedMetaIfExpired(room.meta, Date.now());
     return this.buildPublicState(room);
   }
 
@@ -327,6 +332,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     }
 
     const now = Date.now();
+    advanceTimedMetaIfExpired(room.meta, now);
     let responseMs = 0;
 
     if (room.meta.mode === "LIVE") {
@@ -489,10 +495,11 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
 
       case "START_QUIZ": {
         if (meta.mode === "SELF_PACED") {
+          const durationMs = (meta.sessionDurationMin || 10) * 60_000;
           meta.phase = "QUESTION";
           meta.currentQuestionIndex = 0;
           meta.phaseStartedAt = now;
-          meta.phaseEndsAt = meta.selfPacedTotalTimeSec ? now + meta.selfPacedTotalTimeSec * 1000 : 0;
+          meta.phaseEndsAt = now + durationMs;
         } else {
           const firstQ = room.questions[0];
           meta.phase = "QUESTION";
@@ -506,9 +513,25 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
 
       case "NEXT_PHASE": {
         if (meta.mode === "SELF_PACED") {
-          meta.phase = "PODIUM";
-          meta.phaseStartedAt = now;
-          meta.phaseEndsAt = 0;
+          if (meta.phase === "LOBBY") {
+            const durationMs = (meta.sessionDurationMin || 10) * 60_000;
+            meta.phase = "QUESTION";
+            meta.currentQuestionIndex = 0;
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = now + durationMs;
+          } else if (meta.phase === "QUESTION") {
+            meta.phase = "LEADERBOARD";
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = now + FINAL_LEADERBOARD_PAUSE_MS;
+          } else if (meta.phase === "LEADERBOARD") {
+            meta.phase = "COUNTDOWN";
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = now + PODIUM_COUNTDOWN_MS;
+          } else if (meta.phase === "COUNTDOWN") {
+            meta.phase = "PODIUM";
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = 0;
+          }
           meta.version += 1;
           break;
         }

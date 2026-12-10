@@ -27,7 +27,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
 import { exportLeaderboardToCsv, exportSessionToExcel } from "@/lib/excel-io";
-import { formatDurationMs } from "@/lib/format";
+import { formatCountdownSec, formatDurationMs } from "@/lib/format";
 import type { LeaderboardEntry, PlayerRecord, Question, RoomExportData, RoomPublicState } from "@/types/quiz";
 
 interface HostDashboardData {
@@ -126,34 +126,22 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
     [busy, hostToken, pin, fetchHostData]
   );
 
-  // Live server-synced countdown ticker on Host Controller + safe optional Auto-Reveal
+  // Live server-synced countdown ticker on Host Controller (for QUESTION, LEADERBOARD 60s, COUNTDOWN 10s)
   useEffect(() => {
     const st = data?.state;
-    if (!st || st.phase !== "QUESTION" || st.phaseEndsAt <= 0) {
+    if (!st || st.phaseEndsAt <= 0) {
       setRemainingSec(0);
       return;
     }
-    const qKey = `${st.currentQuestionIndex}:${st.version}`;
     const tick = () => {
       const serverNow = Date.now() + clockOffsetRef.current;
       const diff = Math.max(0, Math.ceil((st.phaseEndsAt - serverNow) / 1000));
       setRemainingSec(diff);
-      if (
-        diff === 0 &&
-        serverNow >= st.phaseEndsAt &&
-        serverNow > st.phaseStartedAt + 2000 &&
-        autoReveal &&
-        st.mode === "LIVE" &&
-        autoRevealFiredForRef.current !== qKey
-      ) {
-        autoRevealFiredForRef.current = qKey;
-        sendAction("NEXT_PHASE");
-      }
     };
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [data?.state, autoReveal, sendAction]);
+  }, [data?.state]);
 
   const handleExport = async (format: "xlsx" | "csv") => {
     if (exporting) return;
@@ -248,18 +236,14 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
 
   const primaryActionLabel =
     state.phase === "LOBBY"
-      ? "Mulai Kuis Sekarang"
-      : state.mode === "SELF_PACED"
-        ? "Tutup Sesi & Tampilkan Podium"
-        : state.phase === "QUESTION"
-          ? "Tutup Waktu & Buka Jawaban (Reveal)"
-          : state.phase === "REVEAL"
-            ? state.currentQuestionIndex + 1 >= state.totalQuestions
-              ? "Tampilkan Podium Akhir"
-              : "Tampilkan Klasemen Top 10"
-            : state.phase === "LEADERBOARD"
-              ? `Lanjut ke Soal #${state.currentQuestionIndex + 2}`
-              : "Sesi Selesai";
+      ? `Mulai Kuis Sekarang (${state.sessionDurationMin ?? 10} Menit)`
+      : state.phase === "QUESTION"
+        ? "Akhiri Sesi Sekarang → Klasemen Akhir (Jeda 1 Menit)"
+        : state.phase === "LEADERBOARD"
+          ? "Lewati Jeda → Mulai Hitung Mundur 10 Detik"
+          : state.phase === "COUNTDOWN"
+            ? "Langsung Tampilkan Podium Juara"
+            : "Sesi Selesai";
 
   return (
     <main className="min-h-screen relative pb-16">
@@ -398,10 +382,10 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                 </div>
                 <div
                   className={`font-mono-num text-2xl font-bold mt-1 ${
-                    state.phase === "QUESTION" && remainingSec <= 5 ? "text-rose-400 animate-pulse" : "text-white"
+                    state.phaseEndsAt > 0 && remainingSec <= 10 ? "text-rose-400 animate-pulse" : "text-white"
                   }`}
                 >
-                  {state.phase === "QUESTION" && state.phaseEndsAt > 0 ? `${remainingSec}s` : "—"}
+                  {state.phaseEndsAt > 0 ? formatCountdownSec(remainingSec) : "—"}
                 </div>
               </div>
             </div>

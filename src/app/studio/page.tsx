@@ -406,26 +406,26 @@ function StudioInner() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#D4AF37] mb-1.5">
-                  Waktu per Soal (detik — semua soal)
+                  Durasi Sesi Kuis (Menit)
                 </label>
                 <input
                   type="number"
-                  min={5}
-                  max={180}
-                  value={pkg.settings.questionTimeSec ?? 10}
+                  min={1}
+                  max={120}
+                  value={pkg.settings.sessionDurationMin ?? 10}
                   onChange={(e) =>
                     setPkg((p) => ({
                       ...p,
                       settings: {
                         ...p.settings,
-                        questionTimeSec: Math.max(5, Math.min(180, Number(e.target.value) || 10)),
+                        sessionDurationMin: Math.max(1, Math.min(120, Number(e.target.value) || 10)),
                       },
                     }))
                   }
                   className="w-full lux-input px-3 py-2.5 text-xs font-mono-num font-bold"
                 />
                 <p className="text-[10px] text-[var(--text-secondary)] mt-1">
-                  Jawab cepat = langsung lanjut; habis waktu = skip (0 pts).
+                  Timer hitung mundur global. Saat habis → Lock → Jeda 1 mnt → Countdown 10 dtk → Podium.
                 </p>
               </div>
               <div>

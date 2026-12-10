@@ -25,3 +25,13 @@ export function formatStopwatchMs(ms: number): string {
   const tenths = Math.floor((safe % 1000) / 100);
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
 }
+
+/**
+ * Format countdown seconds cleanly as MM:SS (e.g. "09:45")
+ */
+export function formatCountdownSec(totalSec: number): string {
+  const safe = Math.max(0, Math.ceil(totalSec));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}

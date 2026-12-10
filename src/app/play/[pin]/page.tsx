@@ -23,7 +23,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
 import { useRoomSync } from "@/hooks/useRoomSync";
-import { formatDurationMs, formatStopwatchMs } from "@/lib/format";
+import { formatCountdownSec, formatDurationMs, formatStopwatchMs } from "@/lib/format";
 import type { PlayerPersonalState, PublicQuestion } from "@/types/quiz";
 
 const OPTION_ACCENTS = [
@@ -100,15 +100,13 @@ function PlayRoomInner({ pin }: { pin: string }) {
     Record<number, { isCorrect?: boolean; points?: number }>
   >({});
   const [selfPacedCursor, setSelfPacedCursor] = useState(0);
-  const [quickToast, setQuickToast] = useState<{ isCorrect?: boolean; points?: number; skipped?: boolean } | null>(null);
+  const [quickToast, setQuickToast] = useState<{ isCorrect?: boolean; points?: number } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(0);
-  const [questionCountdownSec, setQuestionCountdownSec] = useState<number>(10);
   const [startsInMs, setStartsInMs] = useState<number>(0);
   const [elapsedQuizMs, setElapsedQuizMs] = useState<number>(0);
   const tabSwitchesRef = useRef(0);
   const questionOpenedAtRef = useRef<number>(Date.now());
   const quizStartedLocalRef = useRef<number | null>(null);
-  const timedOutQuestionRef = useRef<number | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem(`bps_quiz_player_${pin}`);
@@ -157,15 +155,11 @@ function PlayRoomInner({ pin }: { pin: string }) {
     fetchPersonal();
   }, [playerToken, state?.phase, state?.currentQuestionIndex, fetchPersonal]);
 
-  const perQuestionLimitSec = state?.questionTimeSec ?? 10;
-
   useEffect(() => {
     setSelectedIds([]);
     setTextAnswer("");
     questionOpenedAtRef.current = Date.now();
-    timedOutQuestionRef.current = null;
-    setQuestionCountdownSec(perQuestionLimitSec);
-  }, [state?.currentQuestionIndex, selfPacedCursor, perQuestionLimitSec]);
+  }, [state?.currentQuestionIndex, selfPacedCursor]);
 
   // Reset local participant progress cleanly whenever Host restarts the session back to LOBBY
   useEffect(() => {
@@ -179,15 +173,15 @@ function PlayRoomInner({ pin }: { pin: string }) {
   }, [state?.phase, state?.version]);
 
   useEffect(() => {
-    if (!state || state.phase !== "QUESTION") {
+    if (!state || state.phaseEndsAt <= 0) {
       setRemainingSec(0);
       setStartsInMs(0);
       return;
     }
     const tick = () => {
       const now = getServerNow();
-      setStartsInMs(state.phaseStartedAt > now ? state.phaseStartedAt - now : 0);
-      setRemainingSec(state.phaseEndsAt > 0 ? Math.max(0, Math.ceil((state.phaseEndsAt - now) / 1000)) : 0);
+      setStartsInMs(state.phase === "QUESTION" && state.phaseStartedAt > now ? state.phaseStartedAt - now : 0);
+      setRemainingSec(Math.max(0, Math.ceil((state.phaseEndsAt - now) / 1000)));
     };
     tick();
     const id = setInterval(tick, 200);
@@ -320,13 +314,11 @@ function PlayRoomInner({ pin }: { pin: string }) {
   }, [state?.mode, orderedSelfPacedQuestions, submittedQuestions, selfPacedCursor]);
 
   const submitAnswer = useCallback(
-    async (overrideSelected?: string[], forceSkipTimeout = false) => {
-      if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent) return;
+    async (overrideSelected?: string[]) => {
+      if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent || isTimeUp) return;
       const picked = overrideSelected ?? selectedIds;
-      if (!forceSkipTimeout) {
-        if (activeQuestion.type === "SHORT_TEXT" && !textAnswer.trim()) return;
-        if (activeQuestion.type !== "SHORT_TEXT" && picked.length === 0) return;
-      }
+      if (activeQuestion.type === "SHORT_TEXT" && !textAnswer.trim()) return;
+      if (activeQuestion.type !== "SHORT_TEXT" && picked.length === 0) return;
 
       setSubmitting(true);
       try {
@@ -338,16 +330,8 @@ function PlayRoomInner({ pin }: { pin: string }) {
           },
           body: JSON.stringify({
             questionIndex: activeQuestionIndex,
-            selectedOptionIds: forceSkipTimeout
-              ? []
-              : activeQuestion.type === "SHORT_TEXT"
-                ? undefined
-                : picked,
-            textAnswer: forceSkipTimeout
-              ? ""
-              : activeQuestion.type === "SHORT_TEXT"
-                ? textAnswer.trim()
-                : undefined,
+            selectedOptionIds: activeQuestion.type === "SHORT_TEXT" ? undefined : picked,
+            textAnswer: activeQuestion.type === "SHORT_TEXT" ? textAnswer.trim() : undefined,
             tabSwitches: tabSwitchesRef.current,
             clientElapsedMs: Math.max(500, Date.now() - questionOpenedAtRef.current),
           }),
@@ -357,8 +341,8 @@ function PlayRoomInner({ pin }: { pin: string }) {
           const nextSubmitted = {
             ...submittedQuestions,
             [activeQuestionIndex]: {
-              isCorrect: forceSkipTimeout ? false : data.feedback?.isCorrect,
-              points: forceSkipTimeout ? 0 : data.feedback?.pointsEarned,
+              isCorrect: data.feedback?.isCorrect,
+              points: data.feedback?.pointsEarned,
             },
           };
           setSubmittedQuestions(nextSubmitted);
@@ -366,11 +350,9 @@ function PlayRoomInner({ pin }: { pin: string }) {
           if (state?.mode === "SELF_PACED") {
             fetchPersonal();
             setQuickToast(
-              forceSkipTimeout
-                ? { isCorrect: false, points: 0, skipped: true }
-                : data.feedback
-                  ? { isCorrect: data.feedback.isCorrect, points: data.feedback.pointsEarned }
-                  : null
+              data.feedback
+                ? { isCorrect: data.feedback.isCorrect, points: data.feedback.pointsEarned }
+                : null
             );
             // Seamlessly auto-advance straight to the next unanswered question!
             setTimeout(() => {
@@ -391,6 +373,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
       activeQuestion,
       submitting,
       hasAnsweredCurrent,
+      isTimeUp,
       selectedIds,
       textAnswer,
       pin,
@@ -401,43 +384,6 @@ function PlayRoomInner({ pin }: { pin: string }) {
       orderedSelfPacedQuestions,
     ]
   );
-
-  // Per-question countdown in SELF_PACED mode: if unanswered at 0s, auto-skip as 0 pts / wrong!
-  useEffect(() => {
-    if (
-      !state ||
-      state.mode !== "SELF_PACED" ||
-      state.phase !== "QUESTION" ||
-      allSelfPacedCompleted ||
-      !activeQuestion ||
-      hasAnsweredCurrent
-    ) {
-      return;
-    }
-
-    const limitMs = perQuestionLimitSec * 1000;
-    const tick = () => {
-      const elapsed = Date.now() - questionOpenedAtRef.current;
-      const leftSec = Math.max(0, Math.ceil((limitMs - elapsed) / 1000));
-      setQuestionCountdownSec(leftSec);
-      if (leftSec === 0 && timedOutQuestionRef.current !== activeQuestionIndex && !submitting) {
-        timedOutQuestionRef.current = activeQuestionIndex;
-        submitAnswer([], true);
-      }
-    };
-    tick();
-    const id = setInterval(tick, 150);
-    return () => clearInterval(id);
-  }, [
-    state,
-    allSelfPacedCompleted,
-    activeQuestion,
-    hasAnsweredCurrent,
-    perQuestionLimitSec,
-    activeQuestionIndex,
-    submitting,
-    submitAnswer,
-  ]);
 
   const handleOptionClick = (optId: string) => {
     if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0 || isTimeUp) return;
@@ -855,33 +801,29 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 {quickToast ? (
                   <span
                     className={`px-3 py-1 rounded-sm font-mono-num text-xs font-bold border ${
-                      quickToast.skipped
-                        ? "bg-rose-500/20 border-rose-500/40 text-rose-300"
-                        : quickToast.isCorrect
-                          ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                          : "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                      quickToast.isCorrect
+                        ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
+                        : "bg-amber-500/15 border-amber-500/35 text-amber-300"
                     }`}
                   >
-                    {quickToast.skipped
-                      ? "Waktu Habis (0 pts) →"
-                      : quickToast.isCorrect
-                        ? `✓ Benar +${quickToast.points ?? 0} pts`
-                        : "Jawaban Tersimpan →"}
+                    {quickToast.isCorrect ? `✓ Benar +${quickToast.points ?? 0} pts` : "Jawaban Tersimpan →"}
                   </span>
                 ) : state.mode === "SELF_PACED" ? (
                   <div className="flex items-center gap-2">
-                    <div
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-mono-num text-xs font-bold border ${
-                        questionCountdownSec <= 3
-                          ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
-                          : "bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#F3DC94]"
-                      }`}
-                    >
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>{questionCountdownSec}s</span>
-                    </div>
+                    {state.phaseEndsAt > 0 && (
+                      <div
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-mono-num text-xs font-bold border ${
+                          remainingSec <= 60
+                            ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
+                            : "bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#F3DC94]"
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>{formatCountdownSec(remainingSec)}</span>
+                      </div>
+                    )}
                     <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-white/[0.05] border border-[var(--border-subtle)] text-[var(--text-secondary)] font-mono-num text-[11px] font-semibold">
-                      <span>Total {formatStopwatchMs(elapsedQuizMs)}</span>
+                      <span>{formatStopwatchMs(elapsedQuizMs)}</span>
                     </div>
                   </div>
                 ) : (
@@ -1135,10 +1077,10 @@ function PlayRoomInner({ pin }: { pin: string }) {
             </motion.div>
           )}
 
-          {/* PHASE: LEADERBOARD / PODIUM */}
-          {(state.phase === "LEADERBOARD" || state.phase === "PODIUM") && (
+          {/* PHASE: LEADERBOARD / COUNTDOWN / PODIUM (LOCKED!) */}
+          {(state.phase === "LEADERBOARD" || state.phase === "COUNTDOWN" || state.phase === "PODIUM") && (
             <motion.div
-              key="board"
+              key={`board-${state.phase}`}
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
@@ -1147,13 +1089,19 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 <div className="w-16 h-16 rounded-md lux-gold-gradient mx-auto flex items-center justify-center">
                   {state.phase === "PODIUM" ? (
                     <Crown className="w-8 h-8 text-[#06080D]" />
+                  ) : state.phase === "COUNTDOWN" ? (
+                    <Clock className="w-8 h-8 text-[#06080D] animate-pulse" />
                   ) : (
                     <Trophy className="w-8 h-8 text-[#06080D]" />
                   )}
                 </div>
                 <div>
                   <span className="text-[11px] uppercase tracking-[0.24em] text-[#D4AF37] font-semibold">
-                    {state.phase === "PODIUM" ? "Hasil Akhir" : "Klasemen Sementara"}
+                    {state.phase === "PODIUM"
+                      ? "Hasil Akhir"
+                      : state.phase === "COUNTDOWN"
+                        ? `Pengumuman Podium dalam ${Math.max(1, remainingSec)}...`
+                        : "Waktu Habis • Klasemen Akhir"}
                   </span>
                   <h2 className="font-display text-4xl font-extrabold mt-1">
                     Peringkat #{personal?.rank ?? "-"}
@@ -1161,6 +1109,11 @@ function PlayRoomInner({ pin }: { pin: string }) {
                   <p className="text-sm text-[var(--text-secondary)] mt-1">
                     dari {personal?.totalPlayers.toLocaleString("id-ID") ?? state.playerCount} peserta
                   </p>
+                  {state.phase === "LEADERBOARD" && remainingSec > 0 && (
+                    <p className="text-xs font-mono-num text-[#F3DC94] mt-2">
+                      Hitung mundur podium dimulai dalam {formatCountdownSec(remainingSec)}
+                    </p>
+                  )}
                 </div>
 
                 {personal && (
