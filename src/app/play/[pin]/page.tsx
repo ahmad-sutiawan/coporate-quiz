@@ -464,7 +464,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
 
             <div className="text-center pt-2 border-t border-[var(--border-subtle)]">
               <Link href="/" className="text-xs text-[var(--text-secondary)] hover:text-[#F3DC94] transition">
-                ← Kembali ke Gerbang Utama
+                ← Kembali ke Dashboard
               </Link>
             </div>
           </LuxCard>
@@ -494,7 +494,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
           <h1 className="font-display text-2xl font-bold">Ruangan Tidak Ditemukan</h1>
           <p className="text-sm text-[var(--text-secondary)]">{error || "PIN tidak valid atau sesi telah selesai."}</p>
           <Link href="/" className="inline-block">
-            <LuxButton className="px-6 py-3 text-xs uppercase tracking-[0.14em]">Kembali ke Beranda</LuxButton>
+            <LuxButton className="px-6 py-3 text-xs uppercase tracking-[0.14em]">Kembali ke Dashboard</LuxButton>
           </Link>
         </LuxCard>
       </main>
@@ -1178,7 +1178,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 {state.phase === "PODIUM" && (
                   <Link href="/" className="inline-block">
                     <LuxButton variant="outline" className="px-6 py-3 text-xs uppercase tracking-[0.14em]">
-                      Kembali ke Gerbang Utama
+                      Kembali ke Dashboard
                     </LuxButton>
                   </Link>
                 )}

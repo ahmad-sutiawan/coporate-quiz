@@ -93,7 +93,7 @@ export default function VisitorGatePage() {
                 </span>
               </h1>
               <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-lg leading-relaxed">
-                Gerbang partisipasi resmi untuk kompetisi, rapat pimpinan, dan asesmen interaktif.
+                Platform partisipasi resmi untuk kompetisi, rapat pimpinan, dan kuis interaktif.
                 Masukkan <strong className="text-[var(--text-primary)]">PIN Ruangan</strong> serta{" "}
                 <strong className="text-[var(--text-primary)]">Kode Validator</strong> yang dibagikan
                 oleh Admin acara Anda untuk memasuki arena.
@@ -235,13 +235,13 @@ export default function VisitorGatePage() {
       {/* Discreet Footer with Separate Admin Portal Entry */}
       <footer className="border-t border-[var(--border-subtle)] py-4 pb-safe">
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
-          <span>BPS QUIZ • Corporate Lux Realtime Assessment Engine</span>
+          <span>BPS QUIZ</span>
           <Link
             href="/admin/login"
             className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-[var(--text-secondary)] hover:text-[#F3DC94] transition"
           >
             <Lock className="w-3 h-3" />
-            <span>Portal Admin</span>
+            <span>Admin Portal</span>
           </Link>
         </div>
       </footer>

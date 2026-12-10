@@ -112,7 +112,7 @@ export default function AdminDashboardPage() {
               target="_blank"
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs text-[var(--text-secondary)] hover:text-white border border-[var(--border-subtle)] transition"
             >
-              <span>Gerbang Peserta</span>
+              <span>Dashboard Peserta</span>
               <ExternalLink className="w-3 h-3" />
             </Link>
             <button

@@ -53,7 +53,7 @@ function AdminLoginInner() {
           href="/"
           className="text-xs uppercase tracking-[0.18em] text-[var(--text-secondary)] hover:text-[#F3DC94] transition"
         >
-          ← Gerbang Peserta
+          ← Kembali ke Dashboard
         </Link>
       </header>
 
@@ -139,7 +139,7 @@ function AdminLoginInner() {
       </section>
 
       <footer className="text-center text-[11px] text-[var(--text-secondary)]">
-        BPS QUIZ • Separate Admin Authority Portal
+        BPS QUIZ • Admin Portal
       </footer>
     </main>
   );

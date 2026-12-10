@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BPS QUIZ — Executive Realtime Quiz Platform",
+  title: "BPS QUIZ — Realtime Quiz Platform",
   description:
-    "Platform kuis interaktif berkelas Corporate Luxury untuk 2.000+ peserta simultan secara realtime, eksklusif, cepat, dan aman.",
+    "Platform kuis interaktif realtime untuk 2.000+ peserta simultan secara cepat, eksklusif, dan aman.",
   icons: {
     icon: "/logo-bps.png",
     apple: "/logo-bps.png",
