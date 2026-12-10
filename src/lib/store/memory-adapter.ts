@@ -70,9 +70,9 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     activePlayers.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
-      const aAvg = a.answeredCount > 0 ? a.totalResponseMs / a.answeredCount : Number.MAX_SAFE_INTEGER;
-      const bAvg = b.answeredCount > 0 ? b.totalResponseMs / b.answeredCount : Number.MAX_SAFE_INTEGER;
-      return aAvg - bAvg;
+      const aTotal = a.answeredCount > 0 ? a.totalResponseMs : Number.MAX_SAFE_INTEGER;
+      const bTotal = b.answeredCount > 0 ? b.totalResponseMs : Number.MAX_SAFE_INTEGER;
+      return aTotal - bTotal;
     });
 
     const sliced = limit > 0 ? activePlayers.slice(0, limit) : activePlayers;
@@ -87,6 +87,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       correctCount: p.correctCount,
       streak: p.streak,
       avgResponseMs: p.answeredCount > 0 ? Math.round(p.totalResponseMs / p.answeredCount) : 0,
+      totalResponseMs: Math.round(p.totalResponseMs),
     }));
   }
 

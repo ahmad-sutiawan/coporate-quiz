@@ -241,11 +241,11 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       limit > 0
         ? `SELECT * FROM players WHERE pin = ? AND kicked = 0
            ORDER BY score DESC, correct_count DESC,
-           CASE WHEN answered_count > 0 THEN (total_response_ms * 1.0 / answered_count) ELSE 999999999 END ASC
+           CASE WHEN answered_count > 0 THEN total_response_ms ELSE 999999999 END ASC
            LIMIT ?`
         : `SELECT * FROM players WHERE pin = ? AND kicked = 0
            ORDER BY score DESC, correct_count DESC,
-           CASE WHEN answered_count > 0 THEN (total_response_ms * 1.0 / answered_count) ELSE 999999999 END ASC`;
+           CASE WHEN answered_count > 0 THEN total_response_ms ELSE 999999999 END ASC`;
 
     const rows = (
       limit > 0 ? this.db.prepare(sql).all(pin, limit) : this.db.prepare(sql).all(pin)
@@ -264,6 +264,7 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
         correctCount: p.correctCount,
         streak: p.streak,
         avgResponseMs: p.answeredCount > 0 ? Math.round(p.totalResponseMs / p.answeredCount) : 0,
+        totalResponseMs: Math.round(p.totalResponseMs),
       };
     });
   }

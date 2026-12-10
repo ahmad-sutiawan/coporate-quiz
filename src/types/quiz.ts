@@ -109,6 +109,7 @@ export interface LeaderboardEntry {
   correctCount: number;
   streak: number;
   avgResponseMs: number;
+  totalResponseMs: number;
 }
 
 export interface QuestionRevealData {

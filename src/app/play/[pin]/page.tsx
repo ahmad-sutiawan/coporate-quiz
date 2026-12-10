@@ -23,6 +23,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
 import { useRoomSync } from "@/hooks/useRoomSync";
+import { formatDurationMs, formatStopwatchMs } from "@/lib/format";
 import type { PlayerPersonalState, PublicQuestion } from "@/types/quiz";
 
 const OPTION_ACCENTS = [
@@ -102,8 +103,10 @@ function PlayRoomInner({ pin }: { pin: string }) {
   const [quickToast, setQuickToast] = useState<{ isCorrect?: boolean; points?: number } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(0);
   const [startsInMs, setStartsInMs] = useState<number>(0);
+  const [elapsedQuizMs, setElapsedQuizMs] = useState<number>(0);
   const tabSwitchesRef = useRef(0);
   const questionOpenedAtRef = useRef<number>(Date.now());
+  const quizStartedLocalRef = useRef<number | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem(`bps_quiz_player_${pin}`);
@@ -266,6 +269,24 @@ function PlayRoomInner({ pin }: { pin: string }) {
     startsInMs === 0 &&
     remainingSec === 0 &&
     serverNowSnapshot >= state.phaseEndsAt;
+
+  // Live upward stopwatch for SELF_PACED mode — tracks total time from start until all questions done
+  useEffect(() => {
+    if (!state || state.mode !== "SELF_PACED" || state.phase !== "QUESTION" || allSelfPacedCompleted) {
+      return;
+    }
+    if (quizStartedLocalRef.current === null) {
+      // Resume from recorded server time if participant refreshed mid-quiz
+      const alreadyRecorded = personal?.player.totalResponseMs ?? 0;
+      quizStartedLocalRef.current = Date.now() - alreadyRecorded;
+    }
+    const id = setInterval(() => {
+      if (quizStartedLocalRef.current !== null) {
+        setElapsedQuizMs(Math.max(0, Date.now() - quizStartedLocalRef.current));
+      }
+    }, 100);
+    return () => clearInterval(id);
+  }, [state, allSelfPacedCompleted, personal?.player.totalResponseMs]);
 
   // On reconnect in SELF_PACED mode, automatically jump cursor to first unanswered question
   useEffect(() => {
@@ -679,21 +700,29 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 </div>
 
                 {personal && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
-                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
-                        Total Skor
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="p-3.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Skor
                       </div>
-                      <div className="font-mono-num text-2xl font-bold text-[#F3DC94] mt-1">
+                      <div className="font-mono-num text-xl font-bold text-[#F3DC94] mt-1">
                         {personal.player.score.toLocaleString("id-ID")}
                       </div>
                     </div>
-                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
-                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
-                        Jawaban Benar
+                    <div className="p-3.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Benar
                       </div>
-                      <div className="font-mono-num text-2xl font-bold text-emerald-400 mt-1">
-                        {personal.player.correctCount} / {state.totalQuestions}
+                      <div className="font-mono-num text-xl font-bold text-emerald-400 mt-1">
+                        {personal.player.correctCount}/{state.totalQuestions}
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Waktu
+                      </div>
+                      <div className="font-mono-num text-base font-bold text-sky-300 mt-1.5">
+                        {formatDurationMs(personal.player.totalResponseMs)}
                       </div>
                     </div>
                   </div>
@@ -713,9 +742,10 @@ function PlayRoomInner({ pin }: { pin: string }) {
                           <span className="font-mono-num font-bold text-[#F3DC94]">#{w.rank}</span>
                           <span className="font-semibold truncate">{w.name}</span>
                         </div>
-                        <span className="font-mono-num font-bold text-[#F3DC94] shrink-0">
-                          {w.score.toLocaleString("id-ID")}
-                        </span>
+                        <div className="flex items-center gap-2.5 shrink-0 font-mono-num">
+                          <span className="text-[10px] text-sky-300">{formatDurationMs(w.totalResponseMs)}</span>
+                          <span className="font-bold text-[#F3DC94]">{w.score.toLocaleString("id-ID")}</span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -749,6 +779,11 @@ function PlayRoomInner({ pin }: { pin: string }) {
                   >
                     {quickToast.isCorrect ? `✓ Benar +${quickToast.points ?? 0} pts` : "Jawaban Tersimpan →"}
                   </span>
+                ) : state.mode === "SELF_PACED" ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-[#D4AF37]/12 border border-[#D4AF37]/30 text-[#F3DC94] font-mono-num text-xs font-bold">
+                    <Clock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>{formatStopwatchMs(elapsedQuizMs)}</span>
+                  </div>
                 ) : (
                   state.phaseEndsAt > 0 && (
                     <div
@@ -1070,9 +1105,10 @@ function PlayRoomInner({ pin }: { pin: string }) {
                             {w.unit && <div className="text-[10px] text-[var(--text-secondary)] truncate">{w.unit}</div>}
                           </div>
                         </div>
-                        <span className="font-mono-num font-bold text-[#F3DC94] shrink-0">
-                          {w.score.toLocaleString("id-ID")}
-                        </span>
+                        <div className="flex items-center gap-2.5 shrink-0 font-mono-num">
+                          <span className="text-[10px] text-sky-300">{formatDurationMs(w.totalResponseMs)}</span>
+                          <span className="font-bold text-[#F3DC94]">{w.score.toLocaleString("id-ID")}</span>
+                        </div>
                       </div>
                     ))}
                   </div>

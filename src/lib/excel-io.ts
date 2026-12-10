@@ -228,6 +228,7 @@ export function exportSessionToExcel(data: RoomExportData) {
       "Total Skor": entry.score,
       "Jawaban Benar": entry.correctCount,
       "Akurasi (%)": Math.round((entry.correctCount / totalQ) * 100),
+      "Total Waktu (dtk)": Number((entry.totalResponseMs / 1000).toFixed(2)),
       "Rata-rata Respon (dtk)": Number((entry.avgResponseMs / 1000).toFixed(2)),
       "Tab Switch (Self-Paced)": player?.tabSwitches ?? 0,
     };
@@ -276,7 +277,7 @@ export function exportSessionToExcel(data: RoomExportData) {
 }
 
 export function exportLeaderboardToCsv(data: RoomExportData) {
-  const headers = ["Peringkat", "Nama", "Email", "Department", "NIP/ID", "Skor", "Benar", "Rata-rata Respon (ms)"];
+  const headers = ["Peringkat", "Nama", "Email", "Department", "NIP/ID", "Skor", "Benar", "Total Waktu (dtk)", "Rata-rata Respon (ms)"];
   const lines = [headers.join(",")];
   for (const e of data.leaderboard) {
     lines.push(
@@ -288,6 +289,7 @@ export function exportLeaderboardToCsv(data: RoomExportData) {
         `"${(e.identifier || "").replace(/"/g, '""')}"`,
         e.score,
         e.correctCount,
+        Number((e.totalResponseMs / 1000).toFixed(2)),
         e.avgResponseMs,
       ].join(",")
     );

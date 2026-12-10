@@ -634,7 +634,19 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
         correctCount: p.correctCount,
         streak: p.streak,
         avgResponseMs: p.answeredCount > 0 ? Math.round(p.totalResponseMs / p.answeredCount) : 0,
+        totalResponseMs: Math.round(p.totalResponseMs),
       });
+    });
+
+    result.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
+      const aT = a.totalResponseMs > 0 ? a.totalResponseMs : Number.MAX_SAFE_INTEGER;
+      const bT = b.totalResponseMs > 0 ? b.totalResponseMs : Number.MAX_SAFE_INTEGER;
+      return aT - bT;
+    });
+    result.forEach((item, idx) => {
+      item.rank = idx + 1;
     });
 
     return result;

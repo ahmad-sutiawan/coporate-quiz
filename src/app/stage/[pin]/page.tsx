@@ -10,6 +10,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxCard } from "@/components/LuxPrimitives";
 import { useRoomSync } from "@/hooks/useRoomSync";
+import { formatDurationMs } from "@/lib/format";
 import { soundEngine } from "@/lib/sound";
 
 const BAR_COLORS = [
@@ -342,6 +343,10 @@ function StageViewInner({ pin }: { pin: string }) {
                       </div>
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
+                      <span className="text-xs font-mono-num text-sky-300 inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        {formatDurationMs(entry.totalResponseMs)}
+                      </span>
                       <span className="text-xs font-mono-num text-emerald-400">
                         {entry.correctCount}/{state.totalQuestions} Benar
                       </span>
@@ -609,8 +614,13 @@ function StageViewInner({ pin }: { pin: string }) {
                       <div className="font-mono-num text-3xl font-extrabold text-slate-100 mt-3">
                         {state.leaderboard[1].score.toLocaleString("id-ID")}
                       </div>
-                      <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1">
-                        {state.leaderboard[1].correctCount}/{state.totalQuestions} Benar
+                      <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1 flex items-center justify-center gap-2">
+                        <span>{state.leaderboard[1].correctCount}/{state.totalQuestions} Benar</span>
+                        <span>•</span>
+                        <span className="text-sky-300 inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {formatDurationMs(state.leaderboard[1].totalResponseMs)}
+                        </span>
                       </div>
                     </LuxCard>
                     <div className="h-24 rounded-b-md bg-gradient-to-b from-slate-300/20 to-slate-900/60 border-x border-b border-slate-300/25 flex items-center justify-center">
@@ -648,8 +658,15 @@ function StageViewInner({ pin }: { pin: string }) {
                       <div className="font-mono-num text-4xl font-extrabold text-[#F3DC94] mt-4">
                         {state.leaderboard[0].score.toLocaleString("id-ID")}
                       </div>
-                      <div className="text-xs font-mono-num text-emerald-400 mt-1">
-                        {state.leaderboard[0].correctCount}/{state.totalQuestions} Benar
+                      <div className="text-xs font-mono-num mt-1.5 flex items-center justify-center gap-2">
+                        <span className="text-emerald-400">
+                          {state.leaderboard[0].correctCount}/{state.totalQuestions} Benar
+                        </span>
+                        <span className="text-[var(--text-secondary)]">•</span>
+                        <span className="text-sky-300 inline-flex items-center gap-1 font-semibold">
+                          <Clock className="w-3.5 h-3.5" />
+                          {formatDurationMs(state.leaderboard[0].totalResponseMs)}
+                        </span>
                       </div>
                     </LuxCard>
                     <div className="h-36 rounded-b-md bg-gradient-to-b from-[#D4AF37]/30 via-[#D4AF37]/12 to-[#06080D]/80 border-x border-b border-[#D4AF37]/45 flex items-center justify-center">
@@ -679,8 +696,13 @@ function StageViewInner({ pin }: { pin: string }) {
                       <div className="font-mono-num text-3xl font-extrabold text-amber-300 mt-3">
                         {state.leaderboard[2].score.toLocaleString("id-ID")}
                       </div>
-                      <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1">
-                        {state.leaderboard[2].correctCount}/{state.totalQuestions} Benar
+                      <div className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-1 flex items-center justify-center gap-2">
+                        <span>{state.leaderboard[2].correctCount}/{state.totalQuestions} Benar</span>
+                        <span>•</span>
+                        <span className="text-sky-300 inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {formatDurationMs(state.leaderboard[2].totalResponseMs)}
+                        </span>
                       </div>
                     </LuxCard>
                     <div className="h-16 rounded-b-md bg-gradient-to-b from-amber-700/25 to-slate-900/60 border-x border-b border-amber-700/35 flex items-center justify-center">
@@ -718,9 +740,14 @@ function StageViewInner({ pin }: { pin: string }) {
                             </div>
                           </div>
                         </div>
-                        <span className="font-mono-num text-xs font-bold text-[#F3DC94] shrink-0">
-                          {entry.score.toLocaleString("id-ID")}
-                        </span>
+                        <div className="text-right shrink-0 font-mono-num">
+                          <div className="text-xs font-bold text-[#F3DC94]">
+                            {entry.score.toLocaleString("id-ID")}
+                          </div>
+                          <div className="text-[10px] text-sky-300">
+                            {formatDurationMs(entry.totalResponseMs)}
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </div>

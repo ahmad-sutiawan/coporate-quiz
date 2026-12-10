@@ -24,6 +24,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
 import { exportLeaderboardToCsv, exportSessionToExcel } from "@/lib/excel-io";
+import { formatDurationMs } from "@/lib/format";
 import type { LeaderboardEntry, PlayerRecord, Question, RoomExportData, RoomPublicState } from "@/types/quiz";
 
 interface HostDashboardData {
@@ -506,9 +507,10 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                         )}
                       </div>
                     </div>
-                    <span className="font-mono-num font-bold text-[#F3DC94] shrink-0">
-                      {entry.score.toLocaleString("id-ID")}
-                    </span>
+                    <div className="text-right shrink-0 font-mono-num">
+                      <div className="font-bold text-[#F3DC94]">{entry.score.toLocaleString("id-ID")}</div>
+                      <div className="text-[10px] text-sky-300">{formatDurationMs(entry.totalResponseMs)}</div>
+                    </div>
                   </div>
                 ))}
               </div>
