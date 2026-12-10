@@ -6,10 +6,12 @@ export const ADMIN_COOKIE_NAME = "bps_quiz_admin_session";
 const ADMIN_SESSION_TTL = 60 * 60 * 24; // 24 hours
 
 export function getAdminCredentials() {
-  return {
-    username: (process.env.ADMIN_USERNAME || "admin").trim(),
-    password: (process.env.ADMIN_PASSWORD || "BPSQuiz2026!").trim(),
-  };
+  const username = (process.env.ADMIN_USERNAME || "admin").trim();
+  const password = (process.env.ADMIN_PASSWORD || "BPSQuiz2026!").trim();
+  if (process.env.NODE_ENV === "production" && password === "BPSQuiz2026!") {
+    console.warn("[BPS QUIZ SECURITY] ADMIN_PASSWORD is using the default value. Please change it in .env!");
+  }
+  return { username, password };
 }
 
 export function validateAdminCredentials(username: string, password: string): boolean {
