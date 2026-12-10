@@ -1064,21 +1064,29 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 </div>
 
                 {personal && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
-                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
-                        Total Skor
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="p-3.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Skor
                       </div>
-                      <div className="font-mono-num text-2xl font-bold text-[#F3DC94] mt-1">
+                      <div className="font-mono-num text-xl font-bold text-[#F3DC94] mt-1">
                         {personal.player.score.toLocaleString("id-ID")}
                       </div>
                     </div>
-                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
-                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                    <div className="p-3.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
                         Benar
                       </div>
-                      <div className="font-mono-num text-2xl font-bold text-emerald-400 mt-1">
-                        {personal.player.correctCount} / {state.totalQuestions}
+                      <div className="font-mono-num text-xl font-bold text-emerald-400 mt-1">
+                        {personal.player.correctCount}/{state.totalQuestions}
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Waktu
+                      </div>
+                      <div className="font-mono-num text-base font-bold text-sky-300 mt-1.5">
+                        {formatDurationMs(personal.player.totalResponseMs)}
                       </div>
                     </div>
                   </div>

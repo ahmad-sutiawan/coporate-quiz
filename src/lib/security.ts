@@ -2,7 +2,13 @@ import { z } from "zod";
 
 const DEV_FALLBACK_SECRET = "bps-quiz-local-dev-secret-do-not-use-in-production-2026";
 
+let warnedDefaultSecret = false;
+
 function getSigningSecret(): string {
+  if (!process.env.QUIZ_SIGNING_SECRET && process.env.NODE_ENV === "production" && !warnedDefaultSecret) {
+    warnedDefaultSecret = true;
+    console.warn("[BPS QUIZ SECURITY] QUIZ_SIGNING_SECRET is not set in production! Set a 64-char random secret in .env.");
+  }
   return process.env.QUIZ_SIGNING_SECRET || DEV_FALLBACK_SECRET;
 }
 
