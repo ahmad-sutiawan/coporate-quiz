@@ -56,29 +56,29 @@ export default function VisitorGatePage() {
   };
 
   return (
-    <main className="min-h-screen relative flex flex-col justify-between overflow-hidden">
+    <main className="min-h-[100dvh] relative flex flex-col justify-between overflow-hidden">
       <DynamicLuxBackground theme="OBSIDIAN_GOLD" intensity="subtle" />
 
       {/* Minimalist Executive Header */}
       <header className="w-full lux-glass sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-6 h-18 flex items-center justify-between">
-          <BrandMark organization="BPS QUIZ" subtitle="Private Access Portal" />
-          <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-[var(--text-secondary)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-18 flex items-center justify-between">
+          <BrandMark organization="BPS QUIZ" subtitle="Private Access Portal" size="sm" />
+          <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <span className="hidden sm:inline">Realtime Engine Active</span>
           </div>
         </div>
       </header>
 
-      {/* Centerpiece Exclusive Visitor Gate */}
-      <section className="flex-1 max-w-6xl w-full mx-auto px-6 py-12 flex items-center">
-        <div className="w-full grid lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-          {/* Left Editorial Statement */}
+      {/* Centerpiece Exclusive Visitor Gate — Form FIRST on Mobile (above the fold!) */}
+      <section className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-12 flex items-center">
+        <div className="w-full grid lg:grid-cols-12 gap-8 lg:gap-16 items-center">
+          {/* Left Editorial Statement (Below form on mobile, Left on desktop) */}
           <motion.div
             initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-6 space-y-7"
+            className="order-2 lg:order-1 lg:col-span-6 space-y-6"
           >
             <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-sm border border-[#D4AF37]/35 bg-[#D4AF37]/[0.07] text-[#F3DC94] text-[10.5px] font-semibold uppercase tracking-[0.26em]">
               <Sparkles className="w-3.5 h-3.5" />
@@ -123,14 +123,14 @@ export default function VisitorGatePage() {
             </div>
           </motion.div>
 
-          {/* Right: Precision Validator Access Vault */}
+          {/* Right: Precision Validator Access Vault (First on Mobile!) */}
           <motion.div
-            initial={{ opacity: 0, y: 26, scale: 0.98 }}
+            initial={{ opacity: 0, y: 18, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.75, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-6"
+            transition={{ duration: 0.6, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+            className="order-1 lg:order-2 lg:col-span-6"
           >
-            <LuxCard variant="gold" corners className="p-8 sm:p-10">
+            <LuxCard variant="gold" corners className="p-6 sm:p-10">
               <div className="flex items-start justify-between gap-4 mb-8">
                 <div>
                   <div className="text-[10.5px] uppercase tracking-[0.26em] text-[#D4AF37] font-semibold">
@@ -184,13 +184,16 @@ export default function VisitorGatePage() {
                     type="text"
                     required
                     maxLength={32}
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={accessCode}
                     onChange={(e) => {
                       setAccessCode(e.target.value.toUpperCase());
                       setError(null);
                     }}
                     placeholder="Contoh: BPS-7X4K2M"
-                    className="w-full lux-input text-center font-mono-num text-lg tracking-[0.22em] font-semibold py-3.5 px-4 uppercase placeholder:text-slate-700 placeholder:tracking-normal"
+                    className="w-full lux-input text-center font-mono-num text-base sm:text-lg tracking-[0.2em] font-semibold py-3.5 px-4 uppercase placeholder:text-slate-700 placeholder:tracking-normal"
                   />
                 </div>
 
@@ -230,7 +233,7 @@ export default function VisitorGatePage() {
       </section>
 
       {/* Discreet Footer with Separate Admin Portal Entry */}
-      <footer className="border-t border-[var(--border-subtle)] py-5">
+      <footer className="border-t border-[var(--border-subtle)] py-4 pb-safe">
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
           <span>BPS QUIZ • Corporate Lux Realtime Assessment Engine</span>
           <Link

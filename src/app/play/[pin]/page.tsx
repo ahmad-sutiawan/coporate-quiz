@@ -293,6 +293,13 @@ function PlayRoomInner({ pin }: { pin: string }) {
 
   const handleOptionClick = (optId: string) => {
     if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0 || isTimeUp) return;
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      try {
+        navigator.vibrate(15);
+      } catch {
+        // Ignore unsupported haptic
+      }
+    }
     if (activeQuestion.type === "MULTI_SELECT") {
       setSelectedIds((prev) => (prev.includes(optId) ? prev.filter((x) => x !== optId) : [...prev, optId]));
     } else {
@@ -340,10 +347,13 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 <input
                   type="text"
                   required
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={gateCode}
                   onChange={(e) => setGateCode(e.target.value.toUpperCase())}
                   placeholder="BPS-XXXXXX"
-                  className="w-full lux-input text-center font-mono-num text-lg tracking-[0.22em] font-semibold py-3.5 px-4 uppercase"
+                  className="w-full lux-input text-center font-mono-num text-base sm:text-lg tracking-[0.2em] font-semibold py-3.5 px-4 uppercase"
                 />
               </div>
 
@@ -400,18 +410,18 @@ function PlayRoomInner({ pin }: { pin: string }) {
   // Step 1: Participant Profile Registration (after Validator Code passed)
   if (!playerToken) {
     return (
-      <main data-theme={themeAttr} className="min-h-screen relative flex flex-col items-center justify-center p-5">
+      <main data-theme={themeAttr} className="min-h-[100dvh] relative flex flex-col items-center justify-center px-4 py-6 pb-safe">
         <DynamicLuxBackground theme={theme} />
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          className="max-w-md w-full space-y-6"
+          className="max-w-md w-full space-y-5"
         >
           <div className="flex justify-center">
-            <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="lg" />
+            <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="md" />
           </div>
 
-          <LuxCard variant="gold" corners className="p-8">
+          <LuxCard variant="gold" corners className="p-6 sm:p-8">
             <div className="text-center mb-6 space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono-num text-[11px] font-bold tracking-widest">
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -429,12 +439,13 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 <input
                   type="text"
                   required
+                  autoComplete="name"
                   minLength={2}
                   maxLength={60}
                   value={playerName}
                   onChange={(e) => setPlayerName(e.target.value)}
                   placeholder="Contoh: Budi Santoso"
-                  className="w-full lux-input px-4 py-3 text-sm"
+                  className="w-full lux-input px-4 py-3 text-base"
                 />
               </div>
 
@@ -445,12 +456,14 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 </label>
                 <input
                   type="email"
+                  inputMode="email"
+                  autoComplete="email"
                   required
                   maxLength={120}
                   value={playerEmail}
                   onChange={(e) => setPlayerEmail(e.target.value)}
                   placeholder="nama@bps.go.id"
-                  className="w-full lux-input px-4 py-3 text-sm"
+                  className="w-full lux-input px-4 py-3 text-base"
                 />
                 <p className="text-[10.5px] text-[var(--text-secondary)] mt-1">
                   Digunakan sebagai identitas unik &amp; pemulihan skor otomatis jika refresh.
@@ -469,7 +482,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
                     value={playerUnit}
                     onChange={(e) => setPlayerUnit(e.target.value)}
                     placeholder="Contoh: BPS Provinsi Jawa Barat"
-                    className="w-full lux-input px-4 py-3 text-sm"
+                    className="w-full lux-input px-4 py-3 text-base"
                   />
                 </div>
               )}
@@ -486,7 +499,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
                     value={playerIdentifier}
                     onChange={(e) => setPlayerIdentifier(e.target.value)}
                     placeholder="Masukkan NIP atau Email resmi"
-                    className="w-full lux-input px-4 py-3 text-sm"
+                    className="w-full lux-input px-4 py-3 text-base"
                   />
                 </div>
               )}
@@ -511,30 +524,46 @@ function PlayRoomInner({ pin }: { pin: string }) {
     );
   }
 
-  // Step 2: Live / Self-Paced Participant Arena
+  const timerProgressPct =
+    state.phase === "QUESTION" && activeQuestion && state.phaseEndsAt > 0
+      ? Math.max(0, Math.min(100, Math.round((remainingSec / Math.max(1, activeQuestion.timeLimitSec)) * 100)))
+      : 0;
+
+  // Step 2: Live / Self-Paced Participant Arena (Mobile-First Thumb Zone)
   return (
-    <main data-theme={themeAttr} className="min-h-screen relative flex flex-col">
+    <main data-theme={themeAttr} className="min-h-[100dvh] relative flex flex-col">
       <DynamicLuxBackground theme={theme} />
 
       <header className="lux-glass sticky top-0 z-20">
-        <div className="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-2xl mx-auto px-3.5 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
           <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="sm" />
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
             {personal && (
               <>
-                <span className="px-3 py-1.5 rounded-sm bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F3DC94] font-mono-num font-bold">
+                <span className="px-2.5 py-1 rounded-sm bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F3DC94] font-mono-num font-bold">
                   {personal.player.score.toLocaleString("id-ID")} pts
                 </span>
-                <span className="px-2.5 py-1.5 rounded-sm border border-[var(--border-subtle)] font-mono-num font-semibold">
+                <span className="px-2 py-1 rounded-sm border border-[var(--border-subtle)] font-mono-num font-semibold">
                   #{personal.rank}
                 </span>
               </>
             )}
           </div>
         </div>
+        {/* Mobile Sticky Visual Countdown Bar */}
+        {state.phase === "QUESTION" && state.phaseEndsAt > 0 && startsInMs === 0 && (
+          <div className="w-full h-1 bg-white/10 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 ${
+                remainingSec <= 5 ? "bg-rose-500" : "lux-gold-gradient"
+              }`}
+              style={{ width: `${timerProgressPct}%` }}
+            />
+          </div>
+        )}
       </header>
 
-      <section className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
+      <section className="flex-1 max-w-2xl w-full mx-auto px-3.5 sm:px-4 py-4 sm:py-6 pb-safe flex flex-col justify-center">
         <AnimatePresence mode="wait">
           {/* PHASE: LOBBY */}
           {state.phase === "LOBBY" && (
@@ -710,41 +739,42 @@ function PlayRoomInner({ pin }: { pin: string }) {
                               key={opt.id}
                               type="button"
                               disabled={submitting}
-                              whileHover={{ x: 3 }}
-                              whileTap={{ scale: 0.99 }}
+                              whileTap={{ scale: 0.975 }}
                               onClick={() => handleOptionClick(opt.id)}
-                              className={`w-full text-left p-4 rounded-md border border-l-[3px] transition flex items-center gap-4 cursor-pointer ${
+                              className={`w-full min-h-[60px] text-left p-4 rounded-md border border-l-[3px] transition flex items-center gap-3.5 cursor-pointer active:brightness-110 ${
                                 isSelected
                                   ? "border-[#D4AF37] border-l-[#D4AF37] bg-[#D4AF37]/15 shadow-[0_0_24px_-10px_rgba(212,175,55,0.5)]"
-                                  : `border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 hover:border-[#D4AF37]/60 ${
+                                  : `border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 hover:border-[#D4AF37]/60 ${
                                       OPTION_ACCENTS[idx % OPTION_ACCENTS.length]
                                     }`
                               }`}
                             >
                               <span
-                                className={`w-9 h-9 rounded-sm font-mono-num font-bold text-sm flex items-center justify-center shrink-0 ${
+                                className={`w-10 h-10 rounded-sm font-mono-num font-bold text-sm flex items-center justify-center shrink-0 ${
                                   isSelected
                                     ? "bg-[#D4AF37] text-[#06080D]"
-                                    : "bg-white/[0.07] text-[var(--text-primary)]"
+                                    : "bg-white/[0.08] text-[var(--text-primary)]"
                                 }`}
                               >
                                 {opt.id}
                               </span>
-                              <span className="font-medium text-sm sm:text-base leading-snug">{opt.text}</span>
+                              <span className="font-medium text-[15px] sm:text-base leading-snug">{opt.text}</span>
                             </motion.button>
                           );
                         })}
                       </div>
 
                       {activeQuestion.type === "MULTI_SELECT" && (
-                        <LuxButton
-                          type="button"
-                          disabled={submitting || selectedIds.length === 0}
-                          onClick={() => submitAnswer()}
-                          className="w-full py-3.5 text-xs uppercase tracking-[0.16em]"
-                        >
-                          {submitting ? "Mengirim..." : `Kirim ${selectedIds.length} Pilihan`}
-                        </LuxButton>
+                        <div className="sticky bottom-3 pt-1">
+                          <LuxButton
+                            type="button"
+                            disabled={submitting || selectedIds.length === 0}
+                            onClick={() => submitAnswer()}
+                            className="w-full min-h-[52px] py-3.5 text-xs uppercase tracking-[0.16em]"
+                          >
+                            {submitting ? "Mengirim..." : `Kirim ${selectedIds.length} Pilihan`}
+                          </LuxButton>
+                        </div>
                       )}
                     </div>
                   )}

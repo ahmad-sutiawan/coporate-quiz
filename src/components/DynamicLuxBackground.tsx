@@ -38,12 +38,13 @@ export function DynamicLuxBackground({
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const isLight = theme === "EXECUTIVE_IVORY";
+    const isMobile = window.innerWidth < 768;
     let animId = 0;
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
     const mouse = { x: width * 0.5, y: height * 0.35, tx: width * 0.5, ty: height * 0.35 };
-    const particleCount = intensity === "stage" ? 68 : 44;
+    const particleCount = isMobile ? 16 : intensity === "stage" ? 68 : 44;
 
     const particles: Particle[] = Array.from({ length: particleCount }, () => ({
       x: Math.random() * width,
@@ -70,6 +71,10 @@ export function DynamicLuxBackground({
 
     let t = 0;
     const render = () => {
+      if (document.hidden) {
+        if (!reducedMotion) animId = requestAnimationFrame(render);
+        return;
+      }
       t += reducedMotion ? 0.002 : 0.008;
       mouse.x += (mouse.tx - mouse.x) * 0.04;
       mouse.y += (mouse.ty - mouse.y) * 0.04;
@@ -146,19 +151,21 @@ export function DynamicLuxBackground({
           : `rgba(243, 220, 148, ${p.alpha * twinkle})`;
         ctx.fill();
 
-        for (let j = i + 1; j < particles.length; j++) {
-          const q = particles[j];
-          const dx = p.x - q.x;
-          const dy = p.y - q.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < maxDist) {
-            const lineAlpha = (1 - dist / maxDist) * (isLight ? 0.1 : 0.14);
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle = `rgba(212, 175, 55, ${lineAlpha})`;
-            ctx.lineWidth = 0.6;
-            ctx.stroke();
+        if (!isMobile) {
+          for (let j = i + 1; j < particles.length; j++) {
+            const q = particles[j];
+            const dx = p.x - q.x;
+            const dy = p.y - q.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < maxDist) {
+              const lineAlpha = (1 - dist / maxDist) * (isLight ? 0.1 : 0.14);
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(q.x, q.y);
+              ctx.strokeStyle = `rgba(212, 175, 55, ${lineAlpha})`;
+              ctx.lineWidth = 0.6;
+              ctx.stroke();
+            }
           }
         }
       }
