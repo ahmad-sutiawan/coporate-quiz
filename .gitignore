@@ -8,4 +8,6 @@ out/
 .DS_Store
 coverage/
 data/*.sqlite*
+assets/*.mp3
+
 

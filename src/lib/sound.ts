@@ -128,8 +128,8 @@ class CorporateSoundEngine {
       const head = await fetch("/audio/podium.mp3", { method: "HEAD" });
       if (head.ok) {
         const audio = new Audio("/audio/podium.mp3");
-        audio.loop = true;
-        audio.volume = 0.7;
+        audio.loop = false;
+        audio.volume = 0.85;
         audio.muted = this.muted;
         this.customAudio = audio;
         try {
