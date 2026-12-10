@@ -56,6 +56,7 @@ export interface QuizSettings {
   shuffleOptions: boolean;
   showScoreImmediately: boolean; // For SELF_PACED mode
   selfPacedTotalTimeSec?: number; // Optional global timer for SELF_PACED
+  accessCode?: string; // Mandatory Validator Code given by Admin to visitors (auto-generated if omitted)
   whitelist: string[]; // Allowed NIPs / Emails when accessPolicy === "WHITELIST"
 }
 
@@ -92,6 +93,8 @@ export interface RoomMeta {
   phaseEndsAt: number; // Epoch ms (0 if untimed phase)
   createdAt: number;
   hostTokenHash: string;
+  accessCode: string; // Uppercase Validator Code (shown to Admin only)
+  accessGrantKey: string; // HMAC digest used for Edge-cached /state?k=... gating
 }
 
 export interface LeaderboardEntry {
@@ -197,7 +200,7 @@ export interface QuestionAnalytics {
 }
 
 export interface RoomExportData {
-  meta: Omit<RoomMeta, "hostTokenHash">;
+  meta: Omit<RoomMeta, "hostTokenHash" | "accessGrantKey">;
   generatedAt: number;
   leaderboard: LeaderboardEntry[];
   questionAnalytics: QuestionAnalytics[];

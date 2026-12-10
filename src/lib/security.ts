@@ -46,9 +46,9 @@ export async function sha256Hex(value: string): Promise<string> {
 }
 
 export interface SignedTokenPayload {
-  role: "HOST" | "PLAYER";
+  role: "HOST" | "PLAYER" | "ADMIN";
   pin: string;
-  sub: string; // hostId or playerId
+  sub: string; // hostId, playerId, or admin username
   iat: number;
   exp: number;
 }
@@ -97,6 +97,35 @@ export function generateRoomPin(): string {
   crypto.getRandomValues(bytes);
   const num = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
   return String(100000 + (num % 900000));
+}
+
+export function generateAccessCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Ambiguity-free characters
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let code = "";
+  for (let i = 0; i < 6; i++) {
+    code += alphabet[bytes[i] % alphabet.length];
+  }
+  return `BPS-${code}`;
+}
+
+export function normalizeAccessCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+export async function computeAccessGrantKey(pin: string, accessCode: string): Promise<string> {
+  const sig = await hmacSha256(`grant:${pin}:${normalizeAccessCode(accessCode)}`);
+  return sig.slice(0, 24);
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 export function generateId(prefix = "id"): string {
@@ -198,6 +227,7 @@ export const QuizPackageSchema = z.object({
     shuffleOptions: z.boolean().default(false),
     showScoreImmediately: z.boolean().default(true),
     selfPacedTotalTimeSec: z.number().int().min(30).max(7200).optional(),
+    accessCode: z.string().max(32).optional(),
     whitelist: z.array(z.string().max(100)).max(5000).default([]),
   }),
   questions: z.array(QuestionSchema).min(1).max(100),
@@ -212,6 +242,12 @@ export const JoinRoomBodySchema = z.object({
   name: z.string().min(2).max(60),
   unit: z.string().max(80).optional(),
   identifier: z.string().max(80).optional(),
+  accessCode: z.string().max(32).optional(),
+  accessGrantKey: z.string().max(64).optional(),
+});
+
+export const VerifyCodeBodySchema = z.object({
+  accessCode: z.string().min(3).max(32),
 });
 
 export const SubmitAnswerBodySchema = z.object({

@@ -232,7 +232,13 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     return raw ? (JSON.parse(raw) as Question[]) : [];
   }
 
-  async createRoom(pin: string, quiz: QuizPackage, hostTokenHash: string): Promise<CreateRoomResult> {
+  async createRoom(
+    pin: string,
+    quiz: QuizPackage,
+    hostTokenHash: string,
+    accessCode: string,
+    accessGrantKey: string
+  ): Promise<CreateRoomResult> {
     const now = Date.now();
     const meta: RoomMeta = {
       pin,
@@ -257,6 +263,8 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
       phaseEndsAt: 0,
       createdAt: now,
       hostTokenHash,
+      accessCode,
+      accessGrantKey,
     };
 
     await this.redis.set(kMeta(pin), JSON.stringify(meta), ROOM_TTL_SECONDS);
@@ -727,8 +735,9 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
   async exportFullSession(pin: string): Promise<RoomExportData | null> {
     const meta = await this.readMeta(pin);
     if (!meta) return null;
-    const { hostTokenHash: _ignored, ...safeMeta } = meta;
+    const { hostTokenHash: _ignored, accessGrantKey: _ignoredKey, ...safeMeta } = meta;
     void _ignored;
+    void _ignoredKey;
 
     const [questions, leaderboard, players] = await Promise.all([
       this.readQuestions(pin),

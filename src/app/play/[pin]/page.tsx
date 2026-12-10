@@ -1,0 +1,844 @@
+"use client";
+
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Crown,
+  Flame,
+  KeyRound,
+  Loader2,
+  Lock,
+  Send,
+  ShieldCheck,
+  Trophy,
+  XCircle,
+} from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
+import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
+import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
+import { useRoomSync } from "@/hooks/useRoomSync";
+import type { PlayerPersonalState, PublicQuestion } from "@/types/quiz";
+
+const OPTION_ACCENTS = [
+  "border-l-[#D4AF37]",
+  "border-l-sky-400",
+  "border-l-emerald-400",
+  "border-l-violet-400",
+  "border-l-rose-400",
+  "border-l-teal-400",
+];
+
+function PlayRoomInner({ pin }: { pin: string }) {
+  const searchParams = useSearchParams();
+  const urlKey = searchParams.get("k");
+
+  // Access Grant Key (from Visitor Gate / QR URL / localStorage)
+  const [grantKey, setGrantKey] = useState<string | null>(null);
+  const [grantReady, setGrantReady] = useState(false);
+
+  // Inline Validator Gate form (if user lands on /play/[pin] directly without validating)
+  const [gateCode, setGateCode] = useState("");
+  const [gateLoading, setGateLoading] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (urlKey) {
+      localStorage.setItem(`bps_quiz_grant_${pin}`, urlKey);
+      setGrantKey(urlKey);
+    } else {
+      const saved = localStorage.getItem(`bps_quiz_grant_${pin}`);
+      if (saved) setGrantKey(saved);
+    }
+    setGrantReady(true);
+  }, [pin, urlKey]);
+
+  const { state, error, accessDenied, loading, getServerNow } = useRoomSync({
+    pin,
+    accessGrantKey: grantKey,
+    enabled: grantReady && Boolean(grantKey),
+    intervalMs: 1200,
+  });
+
+  // Join form & player auth state
+  const [playerToken, setPlayerToken] = useState<string | null>(null);
+  const [playerName, setPlayerName] = useState("");
+  const [playerUnit, setPlayerUnit] = useState("");
+  const [playerIdentifier, setPlayerIdentifier] = useState("");
+  const [joinLoading, setJoinLoading] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+
+  const [personal, setPersonal] = useState<PlayerPersonalState | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [textAnswer, setTextAnswer] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedQuestions, setSubmittedQuestions] = useState<
+    Record<number, { isCorrect?: boolean; points?: number }>
+  >({});
+  const [selfPacedCursor, setSelfPacedCursor] = useState(0);
+  const [remainingSec, setRemainingSec] = useState<number>(0);
+  const [startsInMs, setStartsInMs] = useState<number>(0);
+  const tabSwitchesRef = useRef(0);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(`bps_quiz_player_${pin}`);
+    if (saved) setPlayerToken(saved);
+  }, [pin]);
+
+  useEffect(() => {
+    const onVisChange = () => {
+      if (document.hidden && state?.mode === "SELF_PACED" && state.phase === "QUESTION") {
+        tabSwitchesRef.current += 1;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => document.removeEventListener("visibilitychange", onVisChange);
+  }, [state?.mode, state?.phase]);
+
+  const fetchPersonal = useCallback(async () => {
+    if (!playerToken) return;
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/me`, {
+        headers: { Authorization: `Bearer ${playerToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as PlayerPersonalState;
+        setPersonal(data);
+        if (data.answeredIndices.length > 0) {
+          setSubmittedQuestions((prev) => {
+            const next = { ...prev };
+            for (const idx of data.answeredIndices) {
+              if (!next[idx]) next[idx] = {};
+            }
+            return next;
+          });
+        }
+      } else if (res.status === 401 || res.status === 404) {
+        localStorage.removeItem(`bps_quiz_player_${pin}`);
+        setPlayerToken(null);
+      }
+    } catch {
+      // Transient retry
+    }
+  }, [pin, playerToken]);
+
+  useEffect(() => {
+    if (!playerToken) return;
+    fetchPersonal();
+  }, [playerToken, state?.phase, state?.currentQuestionIndex, fetchPersonal]);
+
+  useEffect(() => {
+    setSelectedIds([]);
+    setTextAnswer("");
+  }, [state?.currentQuestionIndex, selfPacedCursor]);
+
+  useEffect(() => {
+    if (!state || state.phase !== "QUESTION") {
+      setRemainingSec(0);
+      setStartsInMs(0);
+      return;
+    }
+    const tick = () => {
+      const now = getServerNow();
+      setStartsInMs(state.phaseStartedAt > now ? state.phaseStartedAt - now : 0);
+      setRemainingSec(state.phaseEndsAt > 0 ? Math.max(0, Math.ceil((state.phaseEndsAt - now) / 1000)) : 0);
+    };
+    tick();
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [state, getServerNow]);
+
+  const handleInlineVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGateLoading(true);
+    setGateError(null);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/verify-code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessCode: gateCode.trim().toUpperCase() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setGateError(data.error || "Kode Validator tidak valid.");
+        setGateLoading(false);
+        return;
+      }
+      localStorage.setItem(`bps_quiz_grant_${pin}`, data.accessGrantKey);
+      setGrantKey(data.accessGrantKey);
+      setGateLoading(false);
+    } catch {
+      setGateError("Gagal terhubung ke server.");
+      setGateLoading(false);
+    }
+  };
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setJoinLoading(true);
+    setJoinError(null);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: playerName,
+          unit: playerUnit || undefined,
+          identifier: playerIdentifier || undefined,
+          accessGrantKey: grantKey || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setJoinError(data.error || "Gagal bergabung ke ruangan.");
+        setJoinLoading(false);
+        return;
+      }
+      localStorage.setItem(`bps_quiz_player_${pin}`, data.playerToken);
+      setPlayerToken(data.playerToken);
+      setJoinLoading(false);
+    } catch {
+      setJoinError("Koneksi bermasalah. Coba lagi.");
+      setJoinLoading(false);
+    }
+  };
+
+  const activeQuestion: PublicQuestion | undefined = useMemo(() => {
+    if (!state) return undefined;
+    if (state.mode === "LIVE") return state.currentQuestion;
+    return state.selfPacedQuestions?.[selfPacedCursor];
+  }, [state, selfPacedCursor]);
+
+  const activeQuestionIndex = state?.mode === "LIVE" ? state.currentQuestionIndex : selfPacedCursor;
+  const hasAnsweredCurrent = activeQuestionIndex >= 0 && Boolean(submittedQuestions[activeQuestionIndex]);
+
+  const submitAnswer = async (overrideSelected?: string[]) => {
+    if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent) return;
+    const picked = overrideSelected ?? selectedIds;
+    if (activeQuestion.type === "SHORT_TEXT" && !textAnswer.trim()) return;
+    if (activeQuestion.type !== "SHORT_TEXT" && picked.length === 0) return;
+
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/answer`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${playerToken}`,
+        },
+        body: JSON.stringify({
+          questionIndex: activeQuestionIndex,
+          selectedOptionIds: activeQuestion.type === "SHORT_TEXT" ? undefined : picked,
+          textAnswer: activeQuestion.type === "SHORT_TEXT" ? textAnswer.trim() : undefined,
+          tabSwitches: tabSwitchesRef.current,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSubmittedQuestions((prev) => ({
+          ...prev,
+          [activeQuestionIndex]: {
+            isCorrect: data.feedback?.isCorrect,
+            points: data.feedback?.pointsEarned,
+          },
+        }));
+        if (state?.mode === "SELF_PACED") fetchPersonal();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOptionClick = (optId: string) => {
+    if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0) return;
+    if (activeQuestion.type === "MULTI_SELECT") {
+      setSelectedIds((prev) => (prev.includes(optId) ? prev.filter((x) => x !== optId) : [...prev, optId]));
+    } else {
+      setSelectedIds([optId]);
+      submitAnswer([optId]);
+    }
+  };
+
+  const theme = state?.theme ?? "OBSIDIAN_GOLD";
+  const themeAttr = theme === "EXECUTIVE_IVORY" ? "EXECUTIVE_IVORY" : undefined;
+
+  // Gate: Require Validator Code if missing or rejected
+  if (grantReady && (!grantKey || accessDenied)) {
+    return (
+      <main className="min-h-screen relative flex items-center justify-center p-6">
+        <DynamicLuxBackground theme="OBSIDIAN_GOLD" />
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="max-w-md w-full space-y-6"
+        >
+          <div className="flex justify-center">
+            <BrandMark organization="BPS QUIZ" subtitle="Protected Room Access" size="lg" />
+          </div>
+          <LuxCard variant="gold" corners className="p-8 space-y-5">
+            <div className="text-center space-y-1.5">
+              <div className="w-11 h-11 rounded-md bg-[#D4AF37]/10 border border-[#D4AF37]/35 flex items-center justify-center mx-auto mb-3">
+                <Lock className="w-5 h-5 text-[#F3DC94]" />
+              </div>
+              <span className="text-[11px] font-mono-num uppercase tracking-[0.22em] text-[#D4AF37] font-bold">
+                ROOM PIN {pin}
+              </span>
+              <h1 className="font-display text-2xl font-bold">Masukkan Kode Validator</h1>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Sesi ini dilindungi. Masukkan Kode Validator resmi yang diberikan Admin acara Anda.
+              </p>
+            </div>
+
+            <form onSubmit={handleInlineVerify} className="space-y-4">
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.16em] text-[var(--text-secondary)] font-semibold mb-1.5 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Kode Validator</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={gateCode}
+                  onChange={(e) => setGateCode(e.target.value.toUpperCase())}
+                  placeholder="BPS-XXXXXX"
+                  className="w-full lux-input text-center font-mono-num text-lg tracking-[0.22em] font-semibold py-3.5 px-4 uppercase"
+                />
+              </div>
+
+              {gateError && (
+                <div className="p-3 rounded-md bg-rose-500/10 border border-rose-500/35 text-rose-300 text-xs">
+                  {gateError}
+                </div>
+              )}
+
+              <LuxButton type="submit" disabled={gateLoading} className="w-full py-3.5 text-xs uppercase tracking-[0.16em]">
+                {gateLoading ? "Memverifikasi..." : "Buka Akses Ruangan"}
+              </LuxButton>
+            </form>
+
+            <div className="text-center pt-2 border-t border-[var(--border-subtle)]">
+              <Link href="/" className="text-xs text-[var(--text-secondary)] hover:text-[#F3DC94] transition">
+                ← Kembali ke Gerbang Utama
+              </Link>
+            </div>
+          </LuxCard>
+        </motion.div>
+      </main>
+    );
+  }
+
+  if (loading || !grantReady) {
+    return (
+      <main className="min-h-screen relative flex items-center justify-center p-6">
+        <DynamicLuxBackground theme="OBSIDIAN_GOLD" />
+        <div className="flex flex-col items-center gap-3 text-[var(--text-secondary)]">
+          <Loader2 className="w-8 h-8 animate-spin text-[#D4AF37]" />
+          <p className="text-xs uppercase tracking-[0.2em]">Menghubungkan ke ruangan {pin}...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (error || !state) {
+    return (
+      <main className="min-h-screen relative flex items-center justify-center p-6">
+        <DynamicLuxBackground theme="OBSIDIAN_GOLD" />
+        <LuxCard variant="gold" corners className="p-8 max-w-md w-full text-center space-y-4">
+          <AlertCircle className="w-11 h-11 text-rose-400 mx-auto" />
+          <h1 className="font-display text-2xl font-bold">Ruangan Tidak Ditemukan</h1>
+          <p className="text-sm text-[var(--text-secondary)]">{error || "PIN tidak valid atau sesi telah selesai."}</p>
+          <Link href="/" className="inline-block">
+            <LuxButton className="px-6 py-3 text-xs uppercase tracking-[0.14em]">Kembali ke Beranda</LuxButton>
+          </Link>
+        </LuxCard>
+      </main>
+    );
+  }
+
+  // Step 1: Participant Profile Registration (after Validator Code passed)
+  if (!playerToken) {
+    return (
+      <main data-theme={themeAttr} className="min-h-screen relative flex flex-col items-center justify-center p-5">
+        <DynamicLuxBackground theme={theme} />
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="max-w-md w-full space-y-6"
+        >
+          <div className="flex justify-center">
+            <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="lg" />
+          </div>
+
+          <LuxCard variant="gold" corners className="p-8">
+            <div className="text-center mb-6 space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono-num text-[11px] font-bold tracking-widest">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>TERVERIFIKASI • PIN {state.pin}</span>
+              </span>
+              <h1 className="font-display text-xl font-bold">{state.title}</h1>
+              {state.subtitle && <p className="text-xs text-[var(--text-secondary)]">{state.subtitle}</p>}
+            </div>
+
+            <form onSubmit={handleJoin} className="space-y-4">
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.15em] font-semibold text-[var(--text-secondary)] mb-1.5">
+                  Nama Lengkap *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  placeholder="Contoh: Budi Santoso"
+                  className="w-full lux-input px-4 py-3 text-sm"
+                />
+              </div>
+
+              {state.requireUnit && (
+                <div>
+                  <label className="block text-[11px] uppercase tracking-[0.15em] font-semibold text-[var(--text-secondary)] mb-1.5">
+                    Unit Kerja / Instansi *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={playerUnit}
+                    onChange={(e) => setPlayerUnit(e.target.value)}
+                    placeholder="Contoh: BPS Provinsi Jawa Barat"
+                    className="w-full lux-input px-4 py-3 text-sm"
+                  />
+                </div>
+              )}
+
+              {state.accessPolicy === "WHITELIST" && (
+                <div>
+                  <label className="block text-[11px] uppercase tracking-[0.15em] font-semibold text-[#D4AF37] mb-1.5 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>NIP / Email Terdaftar *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={playerIdentifier}
+                    onChange={(e) => setPlayerIdentifier(e.target.value)}
+                    placeholder="Masukkan NIP atau Email resmi"
+                    className="w-full lux-input px-4 py-3 text-sm"
+                  />
+                </div>
+              )}
+
+              {joinError && (
+                <div className="p-3 rounded-md bg-rose-500/10 border border-rose-500/35 text-rose-300 text-xs">
+                  {joinError}
+                </div>
+              )}
+
+              <LuxButton
+                type="submit"
+                disabled={joinLoading}
+                className="w-full py-3.5 text-xs uppercase tracking-[0.16em]"
+              >
+                {joinLoading ? "Mendaftarkan..." : "Masuk ke Arena Kuis"}
+              </LuxButton>
+            </form>
+          </LuxCard>
+        </motion.div>
+      </main>
+    );
+  }
+
+  // Step 2: Live / Self-Paced Participant Arena
+  return (
+    <main data-theme={themeAttr} className="min-h-screen relative flex flex-col">
+      <DynamicLuxBackground theme={theme} />
+
+      <header className="lux-glass sticky top-0 z-20">
+        <div className="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+          <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="sm" />
+          <div className="flex items-center gap-2 text-xs">
+            {personal && (
+              <>
+                <span className="px-3 py-1.5 rounded-sm bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F3DC94] font-mono-num font-bold">
+                  {personal.player.score.toLocaleString("id-ID")} pts
+                </span>
+                <span className="px-2.5 py-1.5 rounded-sm border border-[var(--border-subtle)] font-mono-num font-semibold">
+                  #{personal.rank}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <section className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
+        <AnimatePresence mode="wait">
+          {/* PHASE: LOBBY */}
+          {state.phase === "LOBBY" && (
+            <motion.div
+              key="lobby"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -16 }}
+            >
+              <LuxCard variant="gold" corners className="p-9 text-center space-y-5">
+                <div className="w-16 h-16 rounded-md lux-gold-gradient mx-auto flex items-center justify-center animate-lux-glow">
+                  <CheckCircle2 className="w-8 h-8 text-[#06080D]" />
+                </div>
+                <div>
+                  <span className="text-[10.5px] uppercase tracking-[0.24em] text-[#D4AF37] font-semibold">
+                    Standby Arena
+                  </span>
+                  <h1 className="font-display text-2xl font-bold mt-1">Anda Sudah Terdaftar</h1>
+                  <p className="text-sm text-[var(--text-secondary)] mt-1">
+                    {personal?.player.name || playerName}
+                    {personal?.player.unit ? ` • ${personal.player.unit}` : ""}
+                  </p>
+                </div>
+                <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] space-y-1">
+                  <p className="font-semibold text-[var(--text-primary)]">{state.title}</p>
+                  <p>
+                    Menunggu Host memulai sesi... (
+                    <span className="font-mono-num text-[#F3DC94]">
+                      {state.playerCount.toLocaleString("id-ID")}
+                    </span>{" "}
+                    peserta terhubung)
+                  </p>
+                </div>
+              </LuxCard>
+            </motion.div>
+          )}
+
+          {/* PHASE: QUESTION */}
+          {state.phase === "QUESTION" && activeQuestion && (
+            <motion.div
+              key={`q-${activeQuestionIndex}`}
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -18 }}
+              transition={{ duration: 0.35 }}
+              className="space-y-5"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-mono-num font-bold tracking-[0.18em] text-[var(--text-secondary)]">
+                  SOAL {activeQuestionIndex + 1} / {state.totalQuestions}
+                </span>
+                {state.phaseEndsAt > 0 && (
+                  <div
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm font-mono-num text-sm font-bold border ${
+                      remainingSec <= 5
+                        ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
+                        : "bg-[#D4AF37]/15 border-[#D4AF37]/35 text-[#F3DC94]"
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>{remainingSec}s</span>
+                  </div>
+                )}
+              </div>
+
+              {startsInMs > 0 ? (
+                <LuxCard variant="gold" corners className="p-12 text-center space-y-3">
+                  <p className="text-[11px] uppercase tracking-[0.26em] text-[#D4AF37] font-semibold">Bersiap</p>
+                  <motion.div
+                    key={Math.ceil(startsInMs / 1000)}
+                    initial={{ scale: 1.4, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    className="font-mono-num text-6xl font-extrabold lux-gold-text"
+                  >
+                    {Math.ceil(startsInMs / 1000)}
+                  </motion.div>
+                  <p className="text-xs text-[var(--text-secondary)]">Sinkronisasi serentak seluruh peserta...</p>
+                </LuxCard>
+              ) : (
+                <>
+                  <LuxCard variant="gold" corners className="p-6 sm:p-7">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className="text-[10.5px] uppercase tracking-[0.2em] font-semibold text-[#D4AF37]">
+                        {activeQuestion.type === "MULTI_SELECT"
+                          ? "Pilih Semua yang Benar"
+                          : activeQuestion.type === "SHORT_TEXT"
+                            ? "Isian Singkat"
+                            : activeQuestion.type === "POLL"
+                              ? "Polling Audiens"
+                              : activeQuestion.type === "TRUE_FALSE"
+                                ? "Benar atau Salah"
+                                : "Pilihan Ganda"}
+                      </span>
+                      <span className="text-[11px] font-mono-num text-[var(--text-secondary)]">
+                        {activeQuestion.points > 0 ? `${activeQuestion.points} PTS` : "POLL"}
+                      </span>
+                    </div>
+                    <h2 className="font-display text-lg sm:text-xl font-bold leading-snug whitespace-pre-line">
+                      {activeQuestion.prompt}
+                    </h2>
+                  </LuxCard>
+
+                  {hasAnsweredCurrent ? (
+                    <LuxCard className="p-8 text-center space-y-3">
+                      <CheckCircle2 className="w-11 h-11 text-emerald-400 mx-auto" />
+                      <h3 className="font-display text-lg font-bold">Jawaban Terkunci</h3>
+                      {state.mode === "LIVE" ? (
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          Menunggu waktu berakhir &amp; pembahasan Host...
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {submittedQuestions[activeQuestionIndex]?.points !== undefined && (
+                            <p className="text-sm font-mono-num font-bold text-[#F3DC94]">
+                              +{submittedQuestions[activeQuestionIndex].points} poin
+                            </p>
+                          )}
+                          {selfPacedCursor + 1 < state.totalQuestions ? (
+                            <LuxButton
+                              type="button"
+                              onClick={() => setSelfPacedCursor((c) => c + 1)}
+                              className="px-6 py-3 text-xs uppercase tracking-[0.14em]"
+                            >
+                              Soal Berikutnya →
+                            </LuxButton>
+                          ) : (
+                            <p className="text-sm text-emerald-400 font-semibold">
+                              Seluruh soal selesai! Peringkat Anda: #{personal?.rank ?? "-"}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </LuxCard>
+                  ) : activeQuestion.type === "SHORT_TEXT" ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        submitAnswer();
+                      }}
+                      className="space-y-3"
+                    >
+                      <input
+                        type="text"
+                        value={textAnswer}
+                        onChange={(e) => setTextAnswer(e.target.value)}
+                        placeholder="Ketik jawaban singkat Anda..."
+                        className="w-full lux-input px-5 py-4 text-base"
+                      />
+                      <LuxButton
+                        type="submit"
+                        disabled={submitting || !textAnswer.trim()}
+                        className="w-full py-3.5 text-xs uppercase tracking-[0.16em]"
+                      >
+                        <Send className="w-4 h-4" />
+                        <span>{submitting ? "Mengirim..." : "Kirim Jawaban"}</span>
+                      </LuxButton>
+                    </form>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid gap-2.5">
+                        {activeQuestion.options.map((opt, idx) => {
+                          const isSelected = selectedIds.includes(opt.id);
+                          return (
+                            <motion.button
+                              key={opt.id}
+                              type="button"
+                              disabled={submitting}
+                              whileHover={{ x: 3 }}
+                              whileTap={{ scale: 0.99 }}
+                              onClick={() => handleOptionClick(opt.id)}
+                              className={`w-full text-left p-4 rounded-md border border-l-[3px] transition flex items-center gap-4 cursor-pointer ${
+                                isSelected
+                                  ? "border-[#D4AF37] border-l-[#D4AF37] bg-[#D4AF37]/15 shadow-[0_0_24px_-10px_rgba(212,175,55,0.5)]"
+                                  : `border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 hover:border-[#D4AF37]/60 ${
+                                      OPTION_ACCENTS[idx % OPTION_ACCENTS.length]
+                                    }`
+                              }`}
+                            >
+                              <span
+                                className={`w-9 h-9 rounded-sm font-mono-num font-bold text-sm flex items-center justify-center shrink-0 ${
+                                  isSelected
+                                    ? "bg-[#D4AF37] text-[#06080D]"
+                                    : "bg-white/[0.07] text-[var(--text-primary)]"
+                                }`}
+                              >
+                                {opt.id}
+                              </span>
+                              <span className="font-medium text-sm sm:text-base leading-snug">{opt.text}</span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+
+                      {activeQuestion.type === "MULTI_SELECT" && (
+                        <LuxButton
+                          type="button"
+                          disabled={submitting || selectedIds.length === 0}
+                          onClick={() => submitAnswer()}
+                          className="w-full py-3.5 text-xs uppercase tracking-[0.16em]"
+                        >
+                          {submitting ? "Mengirim..." : `Kirim ${selectedIds.length} Pilihan`}
+                        </LuxButton>
+                      )}
+                    </div>
+                  )}
+
+                  {state.mode === "SELF_PACED" && state.selfPacedQuestions && (
+                    <div className="flex flex-wrap gap-2 pt-2 justify-center">
+                      {state.selfPacedQuestions.map((q, idx) => (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => setSelfPacedCursor(idx)}
+                          className={`w-9 h-9 rounded-sm font-mono-num text-xs font-bold border transition cursor-pointer ${
+                            idx === selfPacedCursor
+                              ? "border-[#D4AF37] bg-[#D4AF37] text-[#06080D]"
+                              : submittedQuestions[idx]
+                                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                          }`}
+                        >
+                          {idx + 1}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </motion.div>
+          )}
+
+          {/* PHASE: REVEAL */}
+          {state.phase === "REVEAL" && state.reveal && (
+            <motion.div
+              key="reveal"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+            >
+              <LuxCard variant="gold" corners className="p-8 text-center space-y-5">
+                {personal?.lastAnswer ? (
+                  personal.lastAnswer.isCorrect ? (
+                    <>
+                      <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto" />
+                      <div>
+                        <h2 className="font-display text-2xl font-bold text-emerald-400">Jawaban Benar</h2>
+                        <p className="font-mono-num text-2xl font-bold text-[#F3DC94] mt-1">
+                          +{personal.lastAnswer.pointsEarned.toLocaleString("id-ID")} pts
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="w-14 h-14 text-rose-400 mx-auto" />
+                      <div>
+                        <h2 className="font-display text-2xl font-bold text-rose-400">Kurang Tepat</h2>
+                        <p className="text-xs text-[var(--text-secondary)] mt-1">Fokus pada soal berikutnya!</p>
+                      </div>
+                    </>
+                  )
+                ) : (
+                  <>
+                    <Clock className="w-12 h-12 text-amber-400 mx-auto" />
+                    <h2 className="font-display text-xl font-bold">Waktu Habis</h2>
+                  </>
+                )}
+
+                <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-left space-y-1.5">
+                  <div className="text-[10.5px] uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
+                    Kunci Jawaban
+                  </div>
+                  <div className="font-display font-bold text-sm">
+                    {state.reveal.correctOptionIds.length > 0
+                      ? state.reveal.correctOptionIds.join(", ")
+                      : state.reveal.acceptedTexts?.join(" / ") || "Polling"}
+                  </div>
+                  {state.reveal.explanation && (
+                    <p className="text-xs text-[var(--text-secondary)] pt-1">{state.reveal.explanation}</p>
+                  )}
+                </div>
+
+                {personal && personal.player.streak >= 2 && (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-semibold">
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>Streak {personal.player.streak}x Beruntun</span>
+                  </div>
+                )}
+              </LuxCard>
+            </motion.div>
+          )}
+
+          {/* PHASE: LEADERBOARD / PODIUM */}
+          {(state.phase === "LEADERBOARD" || state.phase === "PODIUM") && (
+            <motion.div
+              key="board"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+            >
+              <LuxCard variant="gold" corners className="p-8 text-center space-y-6">
+                <div className="w-16 h-16 rounded-md lux-gold-gradient mx-auto flex items-center justify-center">
+                  {state.phase === "PODIUM" ? (
+                    <Crown className="w-8 h-8 text-[#06080D]" />
+                  ) : (
+                    <Trophy className="w-8 h-8 text-[#06080D]" />
+                  )}
+                </div>
+                <div>
+                  <span className="text-[11px] uppercase tracking-[0.24em] text-[#D4AF37] font-semibold">
+                    {state.phase === "PODIUM" ? "Hasil Akhir" : "Klasemen Sementara"}
+                  </span>
+                  <h2 className="font-display text-4xl font-extrabold mt-1">
+                    Peringkat #{personal?.rank ?? "-"}
+                  </h2>
+                  <p className="text-sm text-[var(--text-secondary)] mt-1">
+                    dari {personal?.totalPlayers.toLocaleString("id-ID") ?? state.playerCount} peserta
+                  </p>
+                </div>
+
+                {personal && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Total Skor
+                      </div>
+                      <div className="font-mono-num text-2xl font-bold text-[#F3DC94] mt-1">
+                        {personal.player.score.toLocaleString("id-ID")}
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                      <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Benar
+                      </div>
+                      <div className="font-mono-num text-2xl font-bold text-emerald-400 mt-1">
+                        {personal.player.correctCount} / {state.totalQuestions}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {state.phase === "PODIUM" && (
+                  <Link href="/" className="inline-block">
+                    <LuxButton variant="outline" className="px-6 py-3 text-xs uppercase tracking-[0.14em]">
+                      Kembali ke Gerbang Utama
+                    </LuxButton>
+                  </Link>
+                )}
+              </LuxCard>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
+    </main>
+  );
+}
+
+export default function PlayRoomPage({ params }: { params: Promise<{ pin: string }> }) {
+  const { pin } = use(params);
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#06080D]" />}>
+      <PlayRoomInner pin={pin} />
+    </Suspense>
+  );
+}

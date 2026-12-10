@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { roomEventBus } from "@/lib/events";
+import { constantTimeEqual } from "@/lib/security";
 import { getQuizStore, isVpsRealtimeMode } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,14 @@ export async function GET(
   const { pin } = await context.params;
   const cleanPin = pin.trim();
   const store = getQuizStore();
+  const meta = await store.getRoomMeta(cleanPin);
+  if (!meta) {
+    return new Response("Room not found", { status: 404 });
+  }
+  const grantKey = req.nextUrl.searchParams.get("k")?.trim() || "";
+  if (!grantKey || !constantTimeEqual(grantKey, meta.accessGrantKey)) {
+    return new Response("Forbidden", { status: 403 });
+  }
   const initialState = await store.getPublicState(cleanPin);
   if (!initialState) {
     return new Response("Room not found", { status: 404 });

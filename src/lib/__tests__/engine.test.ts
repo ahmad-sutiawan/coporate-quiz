@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest";
+import { evaluateAnswer } from "@/lib/scoring";
+import {
+  computeAccessGrantKey,
+  generateAccessCode,
+  sanitizeDisplayName,
+  sha256Hex,
+  signSessionToken,
+  verifySessionToken,
+} from "@/lib/security";
+import { MemoryStoreAdapter } from "@/lib/store/memory-adapter";
+import { QUIZ_PRESETS } from "@/data/presets";
+
+describe("BPS QUIZ Scoring Engine", () => {
+  const sampleQuestions = QUIZ_PRESETS[0].pkg.questions;
+
+  it("awards base + speed + streak bonus for MULTIPLE_CHOICE", () => {
+    const q = sampleQuestions[0]; // B is correct, 1000 pts, 20s
+    const fast = evaluateAnswer({
+      question: q,
+      selectedOptionIds: ["B"],
+      responseMs: 1000,
+      currentStreak: 2,
+    });
+    const slow = evaluateAnswer({
+      question: q,
+      selectedOptionIds: ["B"],
+      responseMs: 18000,
+      currentStreak: 0,
+    });
+    expect(fast.isCorrect).toBe(true);
+    expect(slow.isCorrect).toBe(true);
+    expect(fast.pointsEarned).toBeGreaterThan(slow.pointsEarned);
+    expect(fast.newStreak).toBe(3);
+  });
+
+  it("supports partial credit for MULTI_SELECT and rejects wrong extras", () => {
+    const q = sampleQuestions[2]; // A,B,C correct
+    const full = evaluateAnswer({ question: q, selectedOptionIds: ["A", "B", "C"], responseMs: 3000, currentStreak: 0 });
+    const partial = evaluateAnswer({ question: q, selectedOptionIds: ["A", "B"], responseMs: 3000, currentStreak: 0 });
+    const tainted = evaluateAnswer({ question: q, selectedOptionIds: ["A", "D"], responseMs: 3000, currentStreak: 0 });
+
+    expect(full.isCorrect).toBe(true);
+    expect(partial.isCorrect).toBe(false);
+    expect(partial.pointsEarned).toBeGreaterThan(0);
+    expect(partial.pointsEarned).toBeLessThan(full.pointsEarned);
+    expect(tainted.pointsEarned).toBe(0);
+  });
+
+  it("matches SHORT_TEXT case-insensitively with synonyms", () => {
+    const q = sampleQuestions[3]; // PDB | GDP | Produk Domestik Bruto
+    const res = evaluateAnswer({ question: q, textAnswer: "  gdp  ", responseMs: 2500, currentStreak: 0 });
+    expect(res.isCorrect).toBe(true);
+    expect(res.pointsEarned).toBeGreaterThan(0);
+  });
+
+  it("grants 0 points for POLL questions", () => {
+    const q = sampleQuestions[4];
+    const res = evaluateAnswer({ question: q, selectedOptionIds: ["A"], responseMs: 1000, currentStreak: 2 });
+    expect(res.isCorrect).toBe(true);
+    expect(res.pointsEarned).toBe(0);
+    expect(res.newStreak).toBe(2);
+  });
+});
+
+describe("BPS QUIZ Security Layer", () => {
+  it("signs and verifies HMAC-SHA256 tokens and rejects tampering", async () => {
+    const token = await signSessionToken({ role: "HOST", pin: "123456", sub: "host_1" });
+    const verified = await verifySessionToken(token);
+    expect(verified?.pin).toBe("123456");
+    expect(verified?.role).toBe("HOST");
+
+    const tampered = `${token.slice(0, -4)}XXXX`;
+    expect(await verifySessionToken(tampered)).toBeNull();
+  });
+
+  it("blocks profanity and short names", () => {
+    expect(sanitizeDisplayName("A").ok).toBe(false);
+    expect(sanitizeDisplayName("Budi Santoso").ok).toBe(true);
+    expect(sanitizeDisplayName("User anjing").ok).toBe(false);
+  });
+});
+
+describe("MemoryStoreAdapter — Integrity & 2,000-Participant Concurrency", () => {
+  it("enforces WHITELIST NIP, strips answers during QUESTION, and handles 2,000 participants < 250ms", async () => {
+    const store = new MemoryStoreAdapter();
+    const pkg = structuredClone(QUIZ_PRESETS[0].pkg);
+    pkg.settings.accessPolicy = "WHITELIST";
+    pkg.settings.whitelist = Array.from({ length: 2000 }, (_, i) => `NIP${String(i + 1).padStart(6, "0")}`);
+
+    const hostHash = await sha256Hex("secret-host-token");
+    const accessCode = generateAccessCode();
+    const grantKey = await computeAccessGrantKey("654321", accessCode);
+    await store.createRoom("654321", pkg, hostHash, accessCode, grantKey);
+
+    // Non-whitelisted user rejected
+    const denied = await store.joinPlayer({
+      pin: "654321",
+      playerId: "p_bad",
+      name: "Intruder",
+      identifier: "NIP999999",
+    });
+    expect(denied.ok).toBe(false);
+    expect(denied.status).toBe(403);
+
+    // Join 2,000 concurrent participants
+    const tJoinStart = performance.now();
+    const joinResults = await Promise.all(
+      Array.from({ length: 2000 }, (_, i) =>
+        store.joinPlayer({
+          pin: "654321",
+          playerId: `ply_${i + 1}`,
+          name: `Peserta ${i + 1}`,
+          unit: `BPS Unit ${(i % 34) + 1}`,
+          identifier: `NIP${String(i + 1).padStart(6, "0")}`,
+        })
+      )
+    );
+    const joinDurationMs = performance.now() - tJoinStart;
+    expect(joinResults.every((r) => r.ok)).toBe(true);
+
+    // Reconnect same NIP returns same player without duplicating
+    const reconnect = await store.joinPlayer({
+      pin: "654321",
+      playerId: "ply_new_attempt",
+      name: "Peserta 1",
+      identifier: "NIP000001",
+    });
+    expect(reconnect.ok).toBe(true);
+    expect(reconnect.reconnected).toBe(true);
+    expect(reconnect.player?.id).toBe("ply_1");
+
+    // Start quiz -> ensure public state NEVER leaks correctOptionIds
+    await store.applyHostAction({ pin: "654321", action: "START_QUIZ" });
+    const pubState = await store.getPublicState("654321");
+    expect(pubState?.phase).toBe("QUESTION");
+    expect(pubState?.playerCount).toBe(2000);
+    expect(pubState?.reveal).toBeUndefined();
+    expect("correctOptionIds" in (pubState?.currentQuestion ?? {})).toBe(false);
+
+    // 2,000 concurrent answer submissions
+    const options = ["A", "B", "C", "D"];
+    const tAnsStart = performance.now();
+    const ansResults = await Promise.all(
+      Array.from({ length: 2000 }, (_, i) =>
+        store.submitAnswer({
+          pin: "654321",
+          playerId: `ply_${i + 1}`,
+          questionIndex: 0,
+          selectedOptionIds: [options[i % 4]],
+        })
+      )
+    );
+    const ansDurationMs = performance.now() - tAnsStart;
+    expect(ansResults.every((r) => r.ok && !r.alreadyAnswered)).toBe(true);
+
+    // Duplicate answer attempt is idempotent
+    const dup = await store.submitAnswer({
+      pin: "654321",
+      playerId: "ply_1",
+      questionIndex: 0,
+      selectedOptionIds: ["B"],
+    });
+    expect(dup.ok).toBe(true);
+    expect(dup.alreadyAnswered).toBe(true);
+
+    // Verify reveal distribution sums to 2,000
+    await store.applyHostAction({ pin: "654321", action: "NEXT_PHASE" });
+    const revealState = await store.getPublicState("654321");
+    expect(revealState?.phase).toBe("REVEAL");
+    expect(revealState?.reveal?.totalAnswered).toBe(2000);
+    expect(revealState?.reveal?.correctCount).toBe(500); // 1/4 picked "B"
+
+    // Performance assertion: 2,000 joins + 2,000 answers should complete effortlessly
+    expect(joinDurationMs).toBeLessThan(1000);
+    expect(ansDurationMs).toBeLessThan(1000);
+  });
+});

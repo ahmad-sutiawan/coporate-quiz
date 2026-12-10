@@ -30,21 +30,24 @@ export async function GET(
     }
 
     const store = getQuizStore();
-    const [state, players, questions, leaderboard] = await Promise.all([
+    const [meta, state, players, questions, leaderboard] = await Promise.all([
+      store.getRoomMeta(cleanPin),
       store.getPublicState(cleanPin),
       store.getHostPlayers(cleanPin),
       store.getQuestionsForHost(cleanPin),
       store.getLeaderboard(cleanPin, 20),
     ]);
 
-    if (!state) {
+    if (!state || !meta) {
       return NextResponse.json({ error: "Room tidak ditemukan." }, { status: 404 });
     }
 
     return NextResponse.json(
       {
         state,
-        players: players.slice(0, 200), // Cap UI list to 200 recent players to keep Host UI snappy
+        accessCode: meta.accessCode,
+        accessGrantKey: meta.accessGrantKey,
+        players: players.slice(0, 200),
         totalPlayers: players.length,
         questions: questions ?? [],
         leaderboard,

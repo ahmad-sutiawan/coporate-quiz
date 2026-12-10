@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   JoinRoomBodySchema,
   checkRateLimit,
+  constantTimeEqual,
   generateId,
+  normalizeAccessCode,
   sanitizeDisplayName,
   signSessionToken,
 } from "@/lib/security";
@@ -22,7 +24,6 @@ export async function POST(
     }
 
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    // High burst tolerance for corporate NAT Wi-Fi (many attendees share 1 public IP)
     if (!checkRateLimit(`join:${cleanPin}:${ip}`, 500, 60_000)) {
       return NextResponse.json({ error: "Terlalu banyak permintaan join. Coba beberapa detik lagi." }, { status: 429 });
     }
@@ -42,6 +43,21 @@ export async function POST(
     const meta = await store.getRoomMeta(cleanPin);
     if (!meta) {
       return NextResponse.json({ error: "Room tidak ditemukan." }, { status: 404 });
+    }
+
+    // Strict Validator Code / Grant Key enforcement
+    const validByKey =
+      Boolean(parsed.data.accessGrantKey) &&
+      constantTimeEqual(parsed.data.accessGrantKey!.trim(), meta.accessGrantKey);
+    const validByCode =
+      Boolean(parsed.data.accessCode) &&
+      constantTimeEqual(normalizeAccessCode(parsed.data.accessCode!), meta.accessCode);
+
+    if (!validByKey && !validByCode) {
+      return NextResponse.json(
+        { error: "Kode Validator tidak valid. Akses ruangan ditolak." },
+        { status: 403 }
+      );
     }
 
     if (meta.requireUnit && !parsed.data.unit?.trim()) {
@@ -71,6 +87,7 @@ export async function POST(
       {
         player: result.player,
         playerToken,
+        accessGrantKey: meta.accessGrantKey,
         reconnected: Boolean(result.reconnected),
       },
       { status: 200 }

@@ -1,0 +1,488 @@
+"use client";
+
+import { use, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  Flag,
+  KeyRound,
+  Lock,
+  Monitor,
+  Play,
+  SkipForward,
+  Unlock,
+  UserX,
+  Users,
+} from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
+import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
+import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
+import { exportLeaderboardToCsv, exportSessionToExcel } from "@/lib/excel-io";
+import type { LeaderboardEntry, PlayerRecord, Question, RoomExportData, RoomPublicState } from "@/types/quiz";
+
+interface HostDashboardData {
+  state: RoomPublicState;
+  accessCode: string;
+  accessGrantKey: string;
+  players: PlayerRecord[];
+  totalPlayers: number;
+  questions: Question[];
+  leaderboard: LeaderboardEntry[];
+  adapter: string;
+}
+
+export default function HostControllerPage({ params }: { params: Promise<{ pin: string }> }) {
+  const { pin } = use(params);
+  const [hostToken, setHostToken] = useState<string | null>(null);
+  const [data, setData] = useState<HostDashboardData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(`bps_quiz_host_${pin}`);
+    if (saved) setHostToken(saved);
+    else setError("Token Host tidak ditemukan di browser ini. Luncurkan room dari Portal Admin atau Studio.");
+  }, [pin]);
+
+  const fetchHostData = useCallback(async () => {
+    if (!hostToken) return;
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, {
+        headers: { Authorization: `Bearer ${hostToken}` },
+      });
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 404) {
+          setError("Sesi Host tidak valid atau ruangan telah berakhir.");
+        }
+        return;
+      }
+      const json = (await res.json()) as HostDashboardData;
+      setData(json);
+      setError(null);
+    } catch {
+      // Retry next poll
+    }
+  }, [pin, hostToken]);
+
+  useEffect(() => {
+    if (!hostToken) return;
+    fetchHostData();
+    const id = setInterval(fetchHostData, 1500);
+    return () => clearInterval(id);
+  }, [hostToken, fetchHostData]);
+
+  const sendAction = async (
+    action: "START_QUIZ" | "NEXT_PHASE" | "JUMP_QUESTION" | "LOCK_ROOM" | "UNLOCK_ROOM" | "KICK_PLAYER" | "END_QUIZ",
+    extra?: { questionIndex?: number; playerId?: string }
+  ) => {
+    if (!hostToken || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${hostToken}`,
+        },
+        body: JSON.stringify({ action, ...extra }),
+      });
+      if (res.ok) await fetchHostData();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExport = async (format: "xlsx" | "csv") => {
+    if (!hostToken || exporting) return;
+    setExporting(true);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/export`, {
+        headers: { Authorization: `Bearer ${hostToken}` },
+      });
+      if (!res.ok) return;
+      const exportData = (await res.json()) as RoomExportData;
+      if (format === "xlsx") exportSessionToExcel(exportData);
+      else exportLeaderboardToCsv(exportData);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const copyInvitePackage = () => {
+    if (!data) return;
+    const text = [
+      `Undangan Sesi ${data.state.organization}: ${data.state.title}`,
+      `Portal Peserta: ${window.location.origin}`,
+      `PIN Ruangan: ${data.state.pin}`,
+      `Kode Validator: ${data.accessCode}`,
+    ].join("\n");
+    navigator.clipboard.writeText(text);
+    setCopiedInvite(true);
+    setTimeout(() => setCopiedInvite(false), 2500);
+  };
+
+  if (error) {
+    return (
+      <main className="min-h-screen relative flex items-center justify-center p-6">
+        <DynamicLuxBackground theme="OBSIDIAN_GOLD" />
+        <LuxCard variant="gold" corners className="p-8 max-w-md w-full text-center space-y-4">
+          <h1 className="font-display text-2xl font-bold">Akses Host Diperlukan</h1>
+          <p className="text-sm text-[var(--text-secondary)]">{error}</p>
+          <Link href="/admin" className="inline-block">
+            <LuxButton className="px-6 py-3 text-xs uppercase tracking-[0.14em]">Kembali ke Portal Admin</LuxButton>
+          </Link>
+        </LuxCard>
+      </main>
+    );
+  }
+
+  if (!data) {
+    return (
+      <main className="min-h-screen relative flex items-center justify-center p-6 text-sm text-[var(--text-secondary)]">
+        <DynamicLuxBackground theme="OBSIDIAN_GOLD" />
+        Memuat Host Controller untuk ruangan {pin}...
+      </main>
+    );
+  }
+
+  const { state, accessCode, accessGrantKey, players, totalPlayers, questions, leaderboard, adapter } = data;
+  const activeQ = state.currentQuestionIndex >= 0 ? questions[state.currentQuestionIndex] : null;
+  const answerPercent =
+    totalPlayers > 0 ? Math.min(100, Math.round((state.answeredCount / totalPlayers) * 100)) : 0;
+
+  const primaryActionLabel =
+    state.phase === "LOBBY"
+      ? "Mulai Kuis Sekarang"
+      : state.mode === "SELF_PACED"
+        ? "Tutup Sesi & Tampilkan Podium"
+        : state.phase === "QUESTION"
+          ? "Tutup Waktu & Buka Jawaban (Reveal)"
+          : state.phase === "REVEAL"
+            ? state.currentQuestionIndex + 1 >= state.totalQuestions
+              ? "Tampilkan Podium Akhir"
+              : "Tampilkan Klasemen Top 10"
+            : state.phase === "LEADERBOARD"
+              ? `Lanjut ke Soal #${state.currentQuestionIndex + 2}`
+              : "Sesi Selesai";
+
+  return (
+    <main className="min-h-screen relative pb-16">
+      <DynamicLuxBackground theme="OBSIDIAN_GOLD" />
+
+      {/* Top Controller Bar */}
+      <header className="sticky top-0 z-30 lux-glass">
+        <div className="max-w-7xl mx-auto px-5 h-18 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <Link
+              href="/admin"
+              className="p-2 rounded-md border border-[var(--border-subtle)] hover:border-[#D4AF37] transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="sm" />
+            <span className="hidden lg:inline-block px-2.5 py-1 rounded-sm border border-[var(--border-subtle)] text-[11px] font-mono-num text-[var(--text-secondary)]">
+              Engine: {adapter}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <LuxButton
+              type="button"
+              variant="outline"
+              onClick={copyInvitePackage}
+              className="px-3.5 py-2 text-xs"
+            >
+              {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedInvite ? "Undangan Disalin!" : "Salin PIN + Validator"}</span>
+            </LuxButton>
+            <Link href={`/stage/${state.pin}?k=${encodeURIComponent(accessGrantKey)}`} target="_blank">
+              <LuxButton className="px-4 py-2 text-xs uppercase tracking-[0.12em]">
+                <Monitor className="w-3.5 h-3.5" />
+                <span>Layar Panggung 16:9</span>
+                <ExternalLink className="w-3 h-3" />
+              </LuxButton>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-7xl mx-auto px-5 pt-6 grid lg:grid-cols-12 gap-6">
+        {/* Left & Center: Control Deck */}
+        <div className="lg:col-span-8 space-y-6">
+          {/* Access Credentials Banner (PIN + Kode Validator) */}
+          <LuxCard variant="gold" corners className="p-5">
+            <div className="grid sm:grid-cols-2 gap-4 items-center">
+              <div className="flex items-center gap-4">
+                <div className="w-11 h-11 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/35 flex items-center justify-center shrink-0">
+                  <KeyRound className="w-5 h-5 text-[#F3DC94]" />
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.22em] text-[var(--text-secondary)] font-semibold">
+                    Kredensial Akses Peserta
+                  </div>
+                  <div className="flex items-center gap-3 mt-1">
+                    <span className="font-mono-num text-xl font-extrabold tracking-[0.18em] text-white">
+                      PIN {state.pin}
+                    </span>
+                    <span className="text-[var(--text-secondary)]">|</span>
+                    <span className="font-mono-num text-xl font-extrabold tracking-[0.12em] text-[#F3DC94]">
+                      {accessCode}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="text-xs text-[var(--text-secondary)] sm:text-right">
+                Bagikan <strong className="text-white">PIN</strong> &amp;{" "}
+                <strong className="text-[#F3DC94]">Kode Validator</strong> ini kepada peserta. Tanpa kode ini,
+                pengunjung tidak dapat mengakses sesi.
+              </div>
+            </div>
+          </LuxCard>
+
+          {/* Primary Phase Control Card */}
+          <LuxCard className="p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
+              <div>
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                  <span>Fase: {state.phase}</span>
+                  <span>•</span>
+                  <span>{state.mode === "LIVE" ? "Live Host-Led" : "Self-Paced"}</span>
+                </div>
+                <h1 className="font-display text-2xl font-bold mt-1">{state.title}</h1>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <LuxButton
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => sendAction(state.locked ? "UNLOCK_ROOM" : "LOCK_ROOM")}
+                  className="px-3 py-2 text-xs"
+                >
+                  {state.locked ? <Lock className="w-3.5 h-3.5 text-amber-300" /> : <Unlock className="w-3.5 h-3.5" />}
+                  <span>{state.locked ? "Room Terkunci" : "Kunci Room"}</span>
+                </LuxButton>
+                {state.phase !== "PODIUM" && (
+                  <LuxButton
+                    type="button"
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() => sendAction("END_QUIZ")}
+                    className="px-3 py-2 text-xs"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>Akhiri</span>
+                  </LuxButton>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 mb-6">
+              <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">Total Peserta</div>
+                <div className="font-mono-num text-2xl font-bold mt-1">{totalPlayers.toLocaleString("id-ID")}</div>
+              </div>
+              <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">Progres Soal</div>
+                <div className="font-mono-num text-2xl font-bold mt-1 text-[#F3DC94]">
+                  {Math.max(0, state.currentQuestionIndex + 1)} / {state.totalQuestions}
+                </div>
+              </div>
+              <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">
+                <div className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">Jawaban Masuk</div>
+                <div className="font-mono-num text-2xl font-bold mt-1 text-emerald-400">
+                  {state.answeredCount.toLocaleString("id-ID")}{" "}
+                  <span className="text-xs text-[var(--text-secondary)]">({answerPercent}%)</span>
+                </div>
+              </div>
+            </div>
+
+            {state.phase !== "PODIUM" ? (
+              <LuxButton
+                type="button"
+                disabled={busy}
+                onClick={() => sendAction(state.phase === "LOBBY" ? "START_QUIZ" : "NEXT_PHASE")}
+                className="w-full py-4 px-6 text-sm uppercase tracking-[0.14em]"
+              >
+                {state.phase === "LOBBY" ? <Play className="w-4 h-4" /> : <SkipForward className="w-4 h-4" />}
+                <span>{primaryActionLabel}</span>
+              </LuxButton>
+            ) : (
+              <div className="flex flex-wrap gap-3">
+                <LuxButton
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExport("xlsx")}
+                  className="flex-1 py-4 px-6 text-xs uppercase tracking-[0.14em]"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>{exporting ? "Menyiapkan Excel..." : "Unduh Laporan Lengkap (.XLSX — 3 Sheet)"}</span>
+                </LuxButton>
+                <LuxButton
+                  type="button"
+                  variant="outline"
+                  disabled={exporting}
+                  onClick={() => handleExport("csv")}
+                  className="py-4 px-5 text-xs uppercase tracking-[0.14em]"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>CSV</span>
+                </LuxButton>
+              </div>
+            )}
+          </LuxCard>
+
+          {/* Active Question Preview */}
+          {activeQ && (
+            <LuxCard className="p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                  Preview Host — Soal #{state.currentQuestionIndex + 1}
+                </span>
+                <span className="text-xs font-mono-num text-[var(--text-secondary)]">
+                  {activeQ.timeLimitSec}s • {activeQ.points} pts
+                </span>
+              </div>
+              <p className="font-display font-bold text-lg">{activeQ.prompt}</p>
+              {activeQ.options.length > 0 ? (
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  {activeQ.options.map((opt) => {
+                    const isCorrect = activeQ.correctOptionIds.includes(opt.id);
+                    return (
+                      <div
+                        key={opt.id}
+                        className={`p-3 rounded-md border text-sm flex items-center gap-2.5 ${
+                          isCorrect
+                            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70"
+                        }`}
+                      >
+                        <span className="font-mono-num font-bold">{opt.id}.</span>
+                        <span>{opt.text}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-3 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-sm text-emerald-300">
+                  Kunci Isian: {activeQ.acceptedTexts?.join(" / ")}
+                </div>
+              )}
+            </LuxCard>
+          )}
+
+          {/* Question Navigator */}
+          <LuxCard className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-bold text-base">Daftar Soal ({questions.length})</h2>
+              <LuxButton
+                type="button"
+                variant="outline"
+                disabled={exporting}
+                onClick={() => handleExport("xlsx")}
+                className="px-3 py-1.5 text-xs"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Ekspor Excel</span>
+              </LuxButton>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              {questions.map((q, idx) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  disabled={busy || state.mode === "SELF_PACED"}
+                  onClick={() => sendAction("JUMP_QUESTION", { questionIndex: idx })}
+                  className={`text-left p-3 rounded-md border text-xs transition flex items-start gap-2.5 cursor-pointer disabled:cursor-default ${
+                    idx === state.currentQuestionIndex
+                      ? "border-[#D4AF37] bg-[#D4AF37]/10"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 hover:border-white/25"
+                  }`}
+                >
+                  <span className="font-mono-num font-bold text-[#D4AF37]">#{idx + 1}</span>
+                  <span className="line-clamp-2 text-[var(--text-primary)]">{q.prompt}</span>
+                </button>
+              ))}
+            </div>
+          </LuxCard>
+        </div>
+
+        {/* Right Column: Leaderboard & Roster */}
+        <div className="lg:col-span-4 space-y-6">
+          <LuxCard className="p-5 space-y-3">
+            <h2 className="font-display font-bold text-base">Top Klasemen Live</h2>
+            {leaderboard.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">Belum ada skor tercatat.</p>
+            ) : (
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {leaderboard.slice(0, 10).map((entry) => (
+                  <div
+                    key={entry.playerId}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-mono-num font-bold text-[#D4AF37] w-5">#{entry.rank}</span>
+                      <div className="truncate">
+                        <div className="font-semibold truncate">{entry.name}</div>
+                        {entry.unit && (
+                          <div className="text-[10px] text-[var(--text-secondary)] truncate">{entry.unit}</div>
+                        )}
+                      </div>
+                    </div>
+                    <span className="font-mono-num font-bold text-[#F3DC94] shrink-0">
+                      {entry.score.toLocaleString("id-ID")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </LuxCard>
+
+          <LuxCard className="p-5 space-y-3">
+            <h2 className="font-display font-bold text-base inline-flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#D4AF37]" />
+              <span>Peserta ({totalPlayers.toLocaleString("id-ID")})</span>
+            </h2>
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {players.length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Menunggu peserta bergabung dengan PIN <strong className="text-white">{state.pin}</strong> &amp;
+                  Kode <strong className="text-[#F3DC94]">{accessCode}</strong>...
+                </p>
+              ) : (
+                players.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{p.name}</div>
+                      <div className="text-[10px] text-[var(--text-secondary)] truncate">
+                        {p.unit || "-"} {p.identifier ? `• ${p.identifier}` : ""}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      title="Keluarkan peserta"
+                      onClick={() => sendAction("KICK_PLAYER", { playerId: p.id })}
+                      className="p-1.5 rounded-sm text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
+                    >
+                      <UserX className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </LuxCard>
+        </div>
+      </div>
+    </main>
+  );
+}

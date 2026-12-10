@@ -70,7 +70,13 @@ export interface HostActionInput {
 export interface QuizStoreAdapter {
   readonly adapterName: "upstash-redis" | "ioredis" | "memory";
 
-  createRoom(pin: string, quiz: QuizPackage, hostTokenHash: string): Promise<CreateRoomResult>;
+  createRoom(
+    pin: string,
+    quiz: QuizPackage,
+    hostTokenHash: string,
+    accessCode: string,
+    accessGrantKey: string
+  ): Promise<CreateRoomResult>;
   getRoomMeta(pin: string): Promise<RoomMeta | null>;
   getPublicState(pin: string): Promise<RoomPublicState | null>;
   joinPlayer(input: JoinPlayerInput): Promise<JoinPlayerResult>;

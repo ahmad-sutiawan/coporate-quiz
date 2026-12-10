@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Cormorant_Garamond, Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -15,6 +15,14 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  variable: "--font-cormorant",
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+  display: "swap",
+});
+
 const mono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
@@ -23,20 +31,23 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BPS QUIZ — Corporate Lux Realtime Quiz Platform",
+  title: "BPS QUIZ — Executive Realtime Quiz Platform",
   description:
-    "Platform kuis interaktif berkelas Corporate Luxury untuk 2.000+ peserta simultan secara realtime, cepat, elegan, dan aman.",
+    "Platform kuis interaktif berkelas Corporate Luxury untuk 2.000+ peserta simultan secara realtime, eksklusif, cepat, dan aman.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#090B10",
+  themeColor: "#06080D",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`${inter.variable} ${jakarta.variable} ${mono.variable}`}>
+    <html
+      lang="id"
+      className={`${inter.variable} ${jakarta.variable} ${cormorant.variable} ${mono.variable}`}
+    >
       <body className="min-h-screen antialiased selection:bg-[#D4AF37]/30 selection:text-white">
         {children}
       </body>

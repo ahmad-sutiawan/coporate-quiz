@@ -171,7 +171,13 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     return base;
   }
 
-  async createRoom(pin: string, quiz: QuizPackage, hostTokenHash: string): Promise<CreateRoomResult> {
+  async createRoom(
+    pin: string,
+    quiz: QuizPackage,
+    hostTokenHash: string,
+    accessCode: string,
+    accessGrantKey: string
+  ): Promise<CreateRoomResult> {
     this.sweepIfNeeded();
     const now = Date.now();
     const meta: RoomMeta = {
@@ -197,6 +203,8 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       phaseEndsAt: 0,
       createdAt: now,
       hostTokenHash,
+      accessCode,
+      accessGrantKey,
     };
 
     const whitelistSet = new Set(
@@ -561,8 +569,9 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     const room = this.getRoom(pin);
     if (!room) return null;
 
-    const { hostTokenHash: _ignored, ...safeMeta } = room.meta;
+    const { hostTokenHash: _ignored, accessGrantKey: _ignoredKey, ...safeMeta } = room.meta;
     void _ignored;
+    void _ignoredKey;
 
     const leaderboard = this.buildLeaderboard(room, 0);
     const players = Array.from(room.players.values()).filter((p) => !p.kicked);

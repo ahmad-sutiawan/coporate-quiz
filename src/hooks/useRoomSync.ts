@@ -5,14 +5,20 @@ import type { RoomPublicState } from "@/types/quiz";
 
 interface UseRoomSyncOptions {
   pin: string;
+  accessGrantKey?: string | null;
   enabled?: boolean;
-  /** Base polling interval in ms (jitter is added automatically to prevent thundering herd) */
   intervalMs?: number;
 }
 
-export function useRoomSync({ pin, enabled = true, intervalMs = 1250 }: UseRoomSyncOptions) {
+export function useRoomSync({
+  pin,
+  accessGrantKey,
+  enabled = true,
+  intervalMs = 1250,
+}: UseRoomSyncOptions) {
   const [state, setState] = useState<RoomPublicState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [transport, setTransport] = useState<"edge-sync" | "vps-sse">("edge-sync");
@@ -21,20 +27,26 @@ export function useRoomSync({ pin, enabled = true, intervalMs = 1250 }: UseRoomS
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchState = useCallback(async () => {
-    if (!pin) return;
+    if (!pin || !accessGrantKey) {
+      setLoading(false);
+      setAccessDenied(true);
+      return;
+    }
     try {
       abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
 
       const t0 = Date.now();
-      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/state`, {
-        signal: ctrl.signal,
-      });
+      const url = `/api/rooms/${encodeURIComponent(pin)}/state?k=${encodeURIComponent(accessGrantKey)}`;
+      const res = await fetch(url, { signal: ctrl.signal });
       const t1 = Date.now();
 
       if (!res.ok) {
-        if (res.status === 404) {
+        if (res.status === 403) {
+          setAccessDenied(true);
+          setError("Kode Validator tidak valid atau belum diverifikasi.");
+        } else if (res.status === 404) {
           setError("Room tidak ditemukan atau sesi telah berakhir.");
         } else {
           setError("Gagal terhubung ke server kuis.");
@@ -44,9 +56,9 @@ export function useRoomSync({ pin, enabled = true, intervalMs = 1250 }: UseRoomS
       }
 
       const data = (await res.json()) as RoomPublicState;
-      // Estimate server clock offset compensating for half RTT
       const estimatedServerNow = data.serverTime + Math.round((t1 - t0) / 2);
       setClockOffsetMs(estimatedServerNow - t1);
+      setAccessDenied(false);
       setState((prev) => {
         if (
           prev &&
@@ -65,17 +77,24 @@ export function useRoomSync({ pin, enabled = true, intervalMs = 1250 }: UseRoomS
       if ((err as Error).name === "AbortError") return;
       setLoading(false);
     }
-  }, [pin]);
+  }, [pin, accessGrantKey]);
 
   useEffect(() => {
-    if (!enabled || !pin) return;
+    if (!enabled || !pin || !accessGrantKey) {
+      if (!accessGrantKey) {
+        setAccessDenied(true);
+        setLoading(false);
+      }
+      return;
+    }
 
     let cancelled = false;
     let eventSource: EventSource | null = null;
+    setLoading(true);
+    setAccessDenied(false);
 
     const scheduleNext = () => {
       if (cancelled) return;
-      // Random jitter (0..400ms) spreads 2,000 clients smoothly across the Edge cache window
       const jitter = Math.floor(Math.random() * 400);
       timerRef.current = setTimeout(async () => {
         await fetchState();
@@ -83,16 +102,15 @@ export function useRoomSync({ pin, enabled = true, intervalMs = 1250 }: UseRoomS
       }, intervalMs + jitter);
     };
 
-    // Initial fetch immediately
     fetchState().then(() => {
       if (cancelled) return;
-      // Attempt optional VPS SSE stream; if server returns 204 (Vercel), silently keep Edge polling
+      const streamUrl = `/api/rooms/${encodeURIComponent(pin)}/stream?k=${encodeURIComponent(accessGrantKey)}`;
       if (typeof EventSource !== "undefined") {
-        fetch(`/api/rooms/${encodeURIComponent(pin)}/stream`, { method: "HEAD" })
+        fetch(streamUrl, { method: "HEAD" })
           .then((headRes) => {
             if (cancelled) return;
             if (headRes.status === 200) {
-              eventSource = new EventSource(`/api/rooms/${encodeURIComponent(pin)}/stream`);
+              eventSource = new EventSource(streamUrl);
               eventSource.onopen = () => setTransport("vps-sse");
               eventSource.onmessage = (ev) => {
                 try {
@@ -102,7 +120,7 @@ export function useRoomSync({ pin, enabled = true, intervalMs = 1250 }: UseRoomS
                   setError(null);
                   setLoading(false);
                 } catch {
-                  // Ignore malformed keepalive
+                  // Ignore
                 }
               };
               eventSource.onerror = () => {
@@ -128,13 +146,14 @@ export function useRoomSync({ pin, enabled = true, intervalMs = 1250 }: UseRoomS
       if (timerRef.current) clearTimeout(timerRef.current);
       eventSource?.close();
     };
-  }, [enabled, pin, intervalMs, fetchState]);
+  }, [enabled, pin, accessGrantKey, intervalMs, fetchState]);
 
   const getServerNow = useCallback(() => Date.now() + clockOffsetMs, [clockOffsetMs]);
 
   return {
     state,
     error,
+    accessDenied,
     loading,
     transport,
     getServerNow,

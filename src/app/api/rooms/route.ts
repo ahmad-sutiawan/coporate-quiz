@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyAdminRequest } from "@/lib/admin-auth";
 import {
   CreateRoomBodySchema,
   checkRateLimit,
+  computeAccessGrantKey,
+  generateAccessCode,
   generateId,
   generateRoomPin,
+  normalizeAccessCode,
   sha256Hex,
   signSessionToken,
 } from "@/lib/security";
@@ -13,8 +17,16 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const admin = await verifyAdminRequest(req);
+    if (!admin.ok) {
+      return NextResponse.json(
+        { error: "Akses ditolak. Hanya Admin terautentikasi yang dapat membuat sesi kuis." },
+        { status: 401 }
+      );
+    }
+
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    if (!checkRateLimit(`create:${ip}`, 20, 60_000)) {
+    if (!checkRateLimit(`create:${ip}`, 30, 60_000)) {
       return NextResponse.json(
         { error: "Terlalu banyak permintaan pembuatan room. Coba lagi sebentar." },
         { status: 429 }
@@ -30,14 +42,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const requiredPasscode = process.env.HOST_MASTER_PASSCODE?.trim();
-    if (requiredPasscode && parsed.data.hostPasscode !== requiredPasscode) {
-      return NextResponse.json(
-        { error: "Kode akses Host (Passcode) tidak valid." },
-        { status: 401 }
-      );
-    }
-
     const store = getQuizStore();
     let pin = generateRoomPin();
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -46,16 +50,22 @@ export async function POST(req: NextRequest) {
       pin = generateRoomPin();
     }
 
+    const rawCode = parsed.data.quiz.settings.accessCode?.trim();
+    const accessCode = rawCode && rawCode.length >= 3 ? normalizeAccessCode(rawCode) : generateAccessCode();
+    const accessGrantKey = await computeAccessGrantKey(pin, accessCode);
+
     const hostId = generateId("host");
     const hostToken = await signSessionToken({ role: "HOST", pin, sub: hostId });
     const hostTokenHash = await sha256Hex(hostToken);
 
-    const { meta } = await store.createRoom(pin, parsed.data.quiz, hostTokenHash);
+    const { meta } = await store.createRoom(pin, parsed.data.quiz, hostTokenHash, accessCode, accessGrantKey);
 
     return NextResponse.json(
       {
         pin: meta.pin,
         hostToken,
+        accessCode: meta.accessCode,
+        accessGrantKey: meta.accessGrantKey,
         adapter: store.adapterName,
         title: meta.title,
         mode: meta.mode,

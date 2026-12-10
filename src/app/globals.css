@@ -1,28 +1,32 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #090b10;
-  --bg-surface: #111622;
-  --bg-elevated: #171d2d;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --border-hairline: rgba(255, 255, 255, 0.09);
+  --bg-canvas: #06080d;
+  --bg-surface: #0c1018;
+  --bg-elevated: #121826;
+  --text-primary: #f5f5f2;
+  --text-secondary: #8c96aa;
+  --border-hairline: rgba(212, 175, 55, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.08);
   --accent-gold: #d4af37;
-  --accent-gold-soft: #e8c872;
+  --accent-gold-bright: #f3dc94;
+  --accent-gold-deep: #9c791e;
   --accent-sapphire: #38bdf8;
   --status-success: #10b981;
   --status-danger: #ef4444;
 }
 
 [data-theme="EXECUTIVE_IVORY"] {
-  --bg-canvas: #f6f7f9;
+  --bg-canvas: #f4f3ef;
   --bg-surface: #ffffff;
-  --bg-elevated: #eef1f6;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --border-hairline: rgba(15, 23, 42, 0.1);
-  --accent-gold: #b48a2c;
-  --accent-gold-soft: #99721e;
+  --bg-elevated: #eae8e1;
+  --text-primary: #0b1120;
+  --text-secondary: #4b5563;
+  --border-hairline: rgba(164, 126, 36, 0.25);
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --accent-gold: #a67c1e;
+  --accent-gold-bright: #c99d36;
+  --accent-gold-deep: #7a5912;
   --accent-sapphire: #0284c7;
   --status-success: #059669;
   --status-danger: #dc2626;
@@ -39,10 +43,15 @@ body {
   font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   min-height: 100%;
+  overflow-x: hidden;
 }
 
 .font-display {
   font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+}
+
+.font-editorial {
+  font-family: var(--font-cormorant), Georgia, serif;
 }
 
 .font-mono-num {
@@ -50,51 +59,128 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Precision Architectural Corporate Lux Surface (Crisp 6px-8px Radii) */
 .lux-card {
-  background: var(--bg-surface);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--bg-elevated) 88%, transparent) 0%,
+    color-mix(in srgb, var(--bg-surface) 94%, transparent) 100%
+  );
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    0 24px 60px -28px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.lux-card-gold {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--bg-elevated) 92%, rgba(212, 175, 55, 0.06)) 0%,
+    color-mix(in srgb, var(--bg-surface) 96%, transparent) 100%
+  );
   border: 1px solid var(--border-hairline);
-  box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 28px 70px -28px rgba(0, 0, 0, 0.8),
+    0 0 40px -20px rgba(212, 175, 55, 0.18),
+    inset 0 1px 0 0 rgba(243, 220, 148, 0.16);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
 }
 
 .lux-glass {
-  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid var(--border-hairline);
+  background: color-mix(in srgb, var(--bg-canvas) 78%, transparent);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .lux-gold-gradient {
-  background: linear-gradient(135deg, #c59b27 0%, #e9cd7a 50%, #b5891e 100%);
+  background: linear-gradient(125deg, #a87f1e 0%, #e5c468 48%, #f7e4a3 60%, #b88c24 100%);
+  background-size: 200% 200%;
+  transition: background-position 0.5s ease, filter 0.3s ease, transform 0.15s ease;
+}
+
+.lux-gold-gradient:hover {
+  background-position: 100% 50%;
 }
 
 .lux-gold-text {
-  background: linear-gradient(135deg, #e8c872 0%, #d4af37 55%, #f3de9c 100%);
+  background: linear-gradient(120deg, #f6e3a4 0%, #d4af37 45%, #fff0c2 75%, #b88c24 100%);
+  background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: goldShimmer 6s linear infinite;
 }
 
-.lux-backdrop {
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(212, 175, 55, 0.14), transparent),
-    radial-gradient(ellipse 60% 40% at 85% 110%, rgba(56, 189, 248, 0.08), transparent);
+.lux-input {
+  background: color-mix(in srgb, var(--bg-canvas) 82%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
-[data-theme="EXECUTIVE_IVORY"] .lux-backdrop {
+.lux-input:focus {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.35), 0 0 24px -8px rgba(212, 175, 55, 0.35);
+  outline: none;
+}
+
+/* Architectural hairline grid overlay */
+.lux-grid-overlay {
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(180, 138, 44, 0.1), transparent),
-    radial-gradient(ellipse 60% 40% at 85% 110%, rgba(2, 132, 199, 0.07), transparent);
+    linear-gradient(to right, rgba(212, 175, 55, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212, 175, 55, 0.04) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@keyframes goldShimmer {
+  0% {
+    background-position: 0% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
 }
 
 @keyframes pulseGlow {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.25);
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.28);
   }
   50% {
-    box-shadow: 0 0 28px 2px rgba(212, 175, 55, 0.32);
+    box-shadow: 0 0 36px 2px rgba(212, 175, 55, 0.34);
   }
 }
 
 .animate-lux-glow {
-  animation: pulseGlow 3s ease-in-out infinite;
+  animation: pulseGlow 3.2s ease-in-out infinite;
+}
+
+@keyframes scanlineSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.lux-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(243, 220, 148, 0.14) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+.lux-sheen:hover::after {
+  animation: scanlineSweep 0.9s ease forwards;
 }
