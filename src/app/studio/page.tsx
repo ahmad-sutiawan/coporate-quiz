@@ -503,7 +503,7 @@ function StudioInner() {
                   }
                   className="accent-[#D4AF37]"
                 />
-                <span>Wajib Unit Kerja</span>
+                <span>Wajib Department</span>
               </label>
               {pkg.settings.mode === "SELF_PACED" && (
                 <label className="inline-flex items-center gap-2 cursor-pointer">

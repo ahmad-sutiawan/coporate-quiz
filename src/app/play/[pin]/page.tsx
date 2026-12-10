@@ -506,7 +506,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
                   maxLength={120}
                   value={playerEmail}
                   onChange={(e) => setPlayerEmail(e.target.value)}
-                  placeholder="nama@bps.go.id"
+                  placeholder="nama@besibps.com"
                   className="w-full lux-input px-4 py-3 text-base"
                 />
                 <p className="text-[10.5px] text-[var(--text-secondary)] mt-1">
@@ -517,7 +517,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
               {state.requireUnit && (
                 <div>
                   <label className="block text-[11px] uppercase tracking-[0.15em] font-semibold text-[var(--text-secondary)] mb-1.5">
-                    Unit Kerja / Instansi *
+                    Department *
                   </label>
                   <input
                     type="text"
@@ -525,7 +525,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
                     maxLength={80}
                     value={playerUnit}
                     onChange={(e) => setPlayerUnit(e.target.value)}
-                    placeholder="Contoh: BPS Provinsi Jawa Barat"
+                    placeholder="Contoh: Departemen IT"
                     className="w-full lux-input px-4 py-3 text-base"
                   />
                 </div>

@@ -223,7 +223,7 @@ export function exportSessionToExcel(data: RoomExportData) {
       Peringkat: entry.rank,
       Nama: entry.name,
       Email: entry.email || "-",
-      "Unit Kerja / Instansi": entry.unit || "-",
+      Department: entry.unit || "-",
       "NIP / Identifier": entry.identifier || "-",
       "Total Skor": entry.score,
       "Jawaban Benar": entry.correctCount,
@@ -255,7 +255,7 @@ export function exportSessionToExcel(data: RoomExportData) {
       Peringkat: entry.rank,
       Nama: entry.name,
       Email: entry.email || "-",
-      Unit: entry.unit || "-",
+      Department: entry.unit || "-",
       TotalSkor: entry.score,
     };
     data.questionAnalytics.forEach((qa) => {
@@ -276,7 +276,7 @@ export function exportSessionToExcel(data: RoomExportData) {
 }
 
 export function exportLeaderboardToCsv(data: RoomExportData) {
-  const headers = ["Peringkat", "Nama", "Email", "Unit Kerja", "NIP/ID", "Skor", "Benar", "Rata-rata Respon (ms)"];
+  const headers = ["Peringkat", "Nama", "Email", "Department", "NIP/ID", "Skor", "Benar", "Rata-rata Respon (ms)"];
   const lines = [headers.join(",")];
   for (const e of data.leaderboard) {
     lines.push(

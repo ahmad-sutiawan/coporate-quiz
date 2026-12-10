@@ -62,7 +62,7 @@ export async function POST(
     }
 
     if (meta.requireUnit && !parsed.data.unit?.trim()) {
-      return NextResponse.json({ error: "Unit Kerja / Instansi wajib diisi." }, { status: 400 });
+      return NextResponse.json({ error: "Department wajib diisi." }, { status: 400 });
     }
 
     const playerId = generateId("ply");
