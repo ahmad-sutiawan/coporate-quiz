@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  JoinRoomBodySchema,
+  checkRateLimit,
+  generateId,
+  sanitizeDisplayName,
+  signSessionToken,
+} from "@/lib/security";
+import { getQuizStore } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ pin: string }> }
+) {
+  try {
+    const { pin } = await context.params;
+    const cleanPin = pin.trim();
+    if (!/^\d{6}$/.test(cleanPin)) {
+      return NextResponse.json({ error: "Format PIN harus 6 digit." }, { status: 400 });
+    }
+
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    // High burst tolerance for corporate NAT Wi-Fi (many attendees share 1 public IP)
+    if (!checkRateLimit(`join:${cleanPin}:${ip}`, 500, 60_000)) {
+      return NextResponse.json({ error: "Terlalu banyak permintaan join. Coba beberapa detik lagi." }, { status: 429 });
+    }
+
+    const body = await req.json();
+    const parsed = JoinRoomBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Data peserta tidak valid." }, { status: 400 });
+    }
+
+    const nameCheck = sanitizeDisplayName(parsed.data.name);
+    if (!nameCheck.ok) {
+      return NextResponse.json({ error: nameCheck.reason }, { status: 400 });
+    }
+
+    const store = getQuizStore();
+    const meta = await store.getRoomMeta(cleanPin);
+    if (!meta) {
+      return NextResponse.json({ error: "Room tidak ditemukan." }, { status: 404 });
+    }
+
+    if (meta.requireUnit && !parsed.data.unit?.trim()) {
+      return NextResponse.json({ error: "Unit Kerja / Instansi wajib diisi." }, { status: 400 });
+    }
+
+    const playerId = generateId("ply");
+    const result = await store.joinPlayer({
+      pin: cleanPin,
+      playerId,
+      name: nameCheck.value,
+      unit: parsed.data.unit?.trim(),
+      identifier: parsed.data.identifier?.trim(),
+    });
+
+    if (!result.ok || !result.player) {
+      return NextResponse.json({ error: result.error || "Gagal bergabung." }, { status: result.status || 400 });
+    }
+
+    const playerToken = await signSessionToken({
+      role: "PLAYER",
+      pin: cleanPin,
+      sub: result.player.id,
+    });
+
+    return NextResponse.json(
+      {
+        player: result.player,
+        playerToken,
+        reconnected: Boolean(result.reconnected),
+      },
+      { status: 200 }
+    );
+  } catch (err) {
+    console.error("[POST /api/rooms/[pin]/join]", err);
+    return NextResponse.json({ error: "Gagal bergabung ke room." }, { status: 500 });
+  }
+}

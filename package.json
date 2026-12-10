@@ -1,0 +1,36 @@
+{
+  "name": "bps-quiz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BPS QUIZ — Corporate Lux Realtime Online Quiz Platform (Vercel & VPS compatible, 2000+ concurrent participants, zero-DB)",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "vitest run",
+    "load-test": "node scripts/load-test.mjs"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.34.3",
+    "canvas-confetti": "^1.9.3",
+    "ioredis": "^5.6.0",
+    "lucide-react": "^0.475.0",
+    "next": "^15.2.3",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "xlsx": "^0.18.5",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.14",
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.4",
+    "tailwindcss": "^4.0.14",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}

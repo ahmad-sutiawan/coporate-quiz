@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #090b10;
+  --bg-surface: #111622;
+  --bg-elevated: #171d2d;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --accent-gold: #d4af37;
+  --accent-gold-soft: #e8c872;
+  --accent-sapphire: #38bdf8;
+  --status-success: #10b981;
+  --status-danger: #ef4444;
+}
+
+[data-theme="EXECUTIVE_IVORY"] {
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #eef1f6;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --border-hairline: rgba(15, 23, 42, 0.1);
+  --accent-gold: #b48a2c;
+  --accent-gold-soft: #99721e;
+  --accent-sapphire: #0284c7;
+  --status-success: #059669;
+  --status-danger: #dc2626;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100%;
+}
+
+.font-display {
+  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.lux-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.45);
+}
+
+.lux-glass {
+  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-hairline);
+}
+
+.lux-gold-gradient {
+  background: linear-gradient(135deg, #c59b27 0%, #e9cd7a 50%, #b5891e 100%);
+}
+
+.lux-gold-text {
+  background: linear-gradient(135deg, #e8c872 0%, #d4af37 55%, #f3de9c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lux-backdrop {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(212, 175, 55, 0.14), transparent),
+    radial-gradient(ellipse 60% 40% at 85% 110%, rgba(56, 189, 248, 0.08), transparent);
+}
+
+[data-theme="EXECUTIVE_IVORY"] .lux-backdrop {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(180, 138, 44, 0.1), transparent),
+    radial-gradient(ellipse 60% 40% at 85% 110%, rgba(2, 132, 199, 0.07), transparent);
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 28px 2px rgba(212, 175, 55, 0.32);
+  }
+}
+
+.animate-lux-glow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}

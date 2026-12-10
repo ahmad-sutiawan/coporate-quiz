@@ -1,0 +1,606 @@
+import { evaluateAnswer } from "@/lib/scoring";
+import { roomEventBus } from "@/lib/events";
+import {
+  LATE_GRACE_PERIOD_MS,
+  ROOM_TTL_SECONDS,
+  START_SYNC_BUFFER_MS,
+  toPublicQuestion,
+  type CreateRoomResult,
+  type HostActionInput,
+  type JoinPlayerInput,
+  type JoinPlayerResult,
+  type QuizStoreAdapter,
+  type SubmitAnswerInput,
+  type SubmitAnswerResult,
+} from "@/lib/store/types";
+import type {
+  AnswerRecord,
+  LeaderboardEntry,
+  PlayerPersonalState,
+  PlayerRecord,
+  Question,
+  QuestionAnalytics,
+  QuizPackage,
+  RoomExportData,
+  RoomMeta,
+  RoomPublicState,
+} from "@/types/quiz";
+
+interface MemoryRoom {
+  meta: RoomMeta;
+  questions: Question[];
+  whitelist: Set<string>;
+  players: Map<string, PlayerRecord>;
+  identifierToPlayerId: Map<string, string>;
+  answers: Map<number, Map<string, AnswerRecord>>; // qIdx -> playerId -> AnswerRecord
+  distributions: Map<number, Map<string, number>>; // qIdx -> choiceKey -> count
+  expiresAt: number;
+}
+
+export class MemoryStoreAdapter implements QuizStoreAdapter {
+  readonly adapterName = "memory" as const;
+  private rooms = new Map<string, MemoryRoom>();
+  private lastSweepAt = Date.now();
+
+  private sweepIfNeeded(): void {
+    const now = Date.now();
+    if (now - this.lastSweepAt < 60_000) return;
+    this.lastSweepAt = now;
+    for (const [pin, room] of this.rooms.entries()) {
+      if (room.expiresAt <= now) {
+        this.rooms.delete(pin);
+      }
+    }
+  }
+
+  private getRoom(pin: string): MemoryRoom | null {
+    this.sweepIfNeeded();
+    const room = this.rooms.get(pin);
+    if (!room) return null;
+    if (room.expiresAt <= Date.now()) {
+      this.rooms.delete(pin);
+      return null;
+    }
+    return room;
+  }
+
+  private buildLeaderboard(room: MemoryRoom, limit = 10): LeaderboardEntry[] {
+    const activePlayers = Array.from(room.players.values()).filter((p) => !p.kicked);
+    activePlayers.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
+      const aAvg = a.answeredCount > 0 ? a.totalResponseMs / a.answeredCount : Number.MAX_SAFE_INTEGER;
+      const bAvg = b.answeredCount > 0 ? b.totalResponseMs / b.answeredCount : Number.MAX_SAFE_INTEGER;
+      return aAvg - bAvg;
+    });
+
+    const sliced = limit > 0 ? activePlayers.slice(0, limit) : activePlayers;
+    return sliced.map((p, idx) => ({
+      rank: idx + 1,
+      playerId: p.id,
+      name: p.name,
+      unit: p.unit,
+      identifier: p.identifier,
+      score: p.score,
+      correctCount: p.correctCount,
+      streak: p.streak,
+      avgResponseMs: p.answeredCount > 0 ? Math.round(p.totalResponseMs / p.answeredCount) : 0,
+    }));
+  }
+
+  private buildPublicState(room: MemoryRoom): RoomPublicState {
+    const { meta } = room;
+    const now = Date.now();
+    const activePlayers = Array.from(room.players.values()).filter((p) => !p.kicked);
+    const currentAnsMap =
+      meta.currentQuestionIndex >= 0 ? room.answers.get(meta.currentQuestionIndex) : undefined;
+
+    const base: RoomPublicState = {
+      pin: meta.pin,
+      title: meta.title,
+      subtitle: meta.subtitle,
+      organization: meta.organization,
+      logoDataUrl: meta.logoDataUrl,
+      mode: meta.mode,
+      theme: meta.theme,
+      accessPolicy: meta.accessPolicy,
+      requireUnit: meta.requireUnit,
+      locked: meta.locked,
+      phase: meta.phase,
+      version: meta.version,
+      currentQuestionIndex: meta.currentQuestionIndex,
+      totalQuestions: meta.totalQuestions,
+      phaseStartedAt: meta.phaseStartedAt,
+      phaseEndsAt: meta.phaseEndsAt,
+      serverTime: now,
+      playerCount: activePlayers.length,
+      answeredCount: currentAnsMap?.size ?? 0,
+      showScoreImmediately: meta.showScoreImmediately,
+      selfPacedTotalTimeSec: meta.selfPacedTotalTimeSec,
+    };
+
+    if (meta.phase === "LOBBY") {
+      base.recentPlayers = activePlayers
+        .slice(-40)
+        .reverse()
+        .map((p) => ({ id: p.id, name: p.name, unit: p.unit }));
+    }
+
+    if (meta.mode === "LIVE" && meta.currentQuestionIndex >= 0) {
+      const q = room.questions[meta.currentQuestionIndex];
+      if (q && (meta.phase === "QUESTION" || meta.phase === "REVEAL" || meta.phase === "COUNTDOWN")) {
+        base.currentQuestion = toPublicQuestion(q, meta.currentQuestionIndex);
+      }
+
+      if (q && meta.phase === "REVEAL") {
+        const distMap = room.distributions.get(meta.currentQuestionIndex) ?? new Map<string, number>();
+        const distribution: Record<string, number> = {};
+        for (const [k, v] of distMap.entries()) {
+          distribution[k] = v;
+        }
+        let correctCount = 0;
+        if (currentAnsMap) {
+          for (const ans of currentAnsMap.values()) {
+            if (ans.isCorrect) correctCount++;
+          }
+        }
+        base.reveal = {
+          questionIndex: meta.currentQuestionIndex,
+          correctOptionIds: q.correctOptionIds,
+          acceptedTexts: q.acceptedTexts,
+          explanation: q.explanation,
+          distribution,
+          totalAnswered: currentAnsMap?.size ?? 0,
+          correctCount,
+        };
+      }
+    }
+
+    if (meta.mode === "SELF_PACED" && (meta.phase === "QUESTION" || meta.phase === "PODIUM")) {
+      base.selfPacedQuestions = room.questions.map((q, idx) => toPublicQuestion(q, idx));
+    }
+
+    if (
+      meta.phase === "LEADERBOARD" ||
+      meta.phase === "PODIUM" ||
+      (meta.mode === "SELF_PACED" && meta.phase === "QUESTION")
+    ) {
+      base.leaderboard = this.buildLeaderboard(room, 10);
+    }
+
+    return base;
+  }
+
+  async createRoom(pin: string, quiz: QuizPackage, hostTokenHash: string): Promise<CreateRoomResult> {
+    this.sweepIfNeeded();
+    const now = Date.now();
+    const meta: RoomMeta = {
+      pin,
+      title: quiz.title,
+      subtitle: quiz.subtitle,
+      organization: quiz.organization,
+      logoDataUrl: quiz.logoDataUrl,
+      mode: quiz.settings.mode,
+      theme: quiz.settings.theme,
+      accessPolicy: quiz.settings.accessPolicy,
+      requireUnit: quiz.settings.requireUnit,
+      shuffleQuestions: quiz.settings.shuffleQuestions,
+      shuffleOptions: quiz.settings.shuffleOptions,
+      showScoreImmediately: quiz.settings.showScoreImmediately,
+      selfPacedTotalTimeSec: quiz.settings.selfPacedTotalTimeSec,
+      locked: false,
+      phase: "LOBBY",
+      version: 1,
+      currentQuestionIndex: -1,
+      totalQuestions: quiz.questions.length,
+      phaseStartedAt: now,
+      phaseEndsAt: 0,
+      createdAt: now,
+      hostTokenHash,
+    };
+
+    const whitelistSet = new Set(
+      (quiz.settings.whitelist ?? []).map((item) => item.trim().toLowerCase()).filter(Boolean)
+    );
+
+    this.rooms.set(pin, {
+      meta,
+      questions: quiz.questions,
+      whitelist: whitelistSet,
+      players: new Map(),
+      identifierToPlayerId: new Map(),
+      answers: new Map(),
+      distributions: new Map(),
+      expiresAt: now + ROOM_TTL_SECONDS * 1000,
+    });
+
+    return { meta };
+  }
+
+  async getRoomMeta(pin: string): Promise<RoomMeta | null> {
+    return this.getRoom(pin)?.meta ?? null;
+  }
+
+  async getPublicState(pin: string): Promise<RoomPublicState | null> {
+    const room = this.getRoom(pin);
+    if (!room) return null;
+    return this.buildPublicState(room);
+  }
+
+  async joinPlayer(input: JoinPlayerInput): Promise<JoinPlayerResult> {
+    const room = this.getRoom(input.pin);
+    if (!room) {
+      return { ok: false, status: 404, error: "Room dengan PIN tersebut tidak ditemukan atau sudah berakhir." };
+    }
+
+    const normalizedId = input.identifier?.trim().toLowerCase() || "";
+
+    if (room.meta.accessPolicy === "WHITELIST") {
+      if (!normalizedId) {
+        return { ok: false, status: 403, error: "Sesi ini mewajibkan NIP / Email terdaftar." };
+      }
+      if (!room.whitelist.has(normalizedId)) {
+        return { ok: false, status: 403, error: "NIP / Email Anda tidak terdaftar dalam daftar peserta sesi ini." };
+      }
+    }
+
+    // Reconnect if same NIP/Email already joined
+    if (normalizedId && room.identifierToPlayerId.has(normalizedId)) {
+      const existingId = room.identifierToPlayerId.get(normalizedId)!;
+      const existing = room.players.get(existingId);
+      if (existing) {
+        if (existing.kicked) {
+          return { ok: false, status: 403, error: "Akses Anda telah dicabut oleh Host." };
+        }
+        return { ok: true, player: existing, reconnected: true };
+      }
+    }
+
+    if (room.meta.locked) {
+      return { ok: false, status: 403, error: "Room sedang dikunci oleh Host." };
+    }
+
+    const player: PlayerRecord = {
+      id: input.playerId,
+      name: input.name,
+      unit: input.unit?.trim() || undefined,
+      identifier: input.identifier?.trim() || undefined,
+      score: 0,
+      correctCount: 0,
+      answeredCount: 0,
+      streak: 0,
+      totalResponseMs: 0,
+      tabSwitches: 0,
+      joinedAt: Date.now(),
+    };
+
+    room.players.set(player.id, player);
+    if (normalizedId) {
+      room.identifierToPlayerId.set(normalizedId, player.id);
+    }
+
+    return { ok: true, player, reconnected: false };
+  }
+
+  async submitAnswer(input: SubmitAnswerInput): Promise<SubmitAnswerResult> {
+    const room = this.getRoom(input.pin);
+    if (!room) {
+      return { ok: false, status: 404, error: "Room tidak ditemukan." };
+    }
+
+    const player = room.players.get(input.playerId);
+    if (!player || player.kicked) {
+      return { ok: false, status: 403, error: "Peserta tidak terdaftar atau telah dikeluarkan." };
+    }
+
+    if (typeof input.tabSwitches === "number" && input.tabSwitches > player.tabSwitches) {
+      player.tabSwitches = input.tabSwitches;
+    }
+
+    const q = room.questions[input.questionIndex];
+    if (!q) {
+      return { ok: false, status: 400, error: "Nomor soal tidak valid." };
+    }
+
+    const now = Date.now();
+    let responseMs = 0;
+
+    if (room.meta.mode === "LIVE") {
+      if (room.meta.phase !== "QUESTION" || room.meta.currentQuestionIndex !== input.questionIndex) {
+        return { ok: false, status: 409, error: "Waktu menjawab untuk soal ini sudah ditutup." };
+      }
+      if (room.meta.phaseEndsAt > 0 && now > room.meta.phaseEndsAt + LATE_GRACE_PERIOD_MS) {
+        return { ok: false, status: 409, error: "Waktu habis." };
+      }
+      responseMs = Math.max(0, now - room.meta.phaseStartedAt);
+    } else {
+      if (room.meta.phase !== "QUESTION") {
+        return { ok: false, status: 409, error: "Sesi kuis mandiri belum dimulai atau sudah ditutup." };
+      }
+      if (room.meta.phaseEndsAt > 0 && now > room.meta.phaseEndsAt + LATE_GRACE_PERIOD_MS) {
+        return { ok: false, status: 409, error: "Batas waktu sesi telah berakhir." };
+      }
+      responseMs = Math.min(q.timeLimitSec * 1000, Math.max(500, now - player.joinedAt));
+    }
+
+    let qAnswers = room.answers.get(input.questionIndex);
+    if (!qAnswers) {
+      qAnswers = new Map();
+      room.answers.set(input.questionIndex, qAnswers);
+    }
+
+    // Idempotency: 1 answer per player per question
+    const existing = qAnswers.get(player.id);
+    if (existing) {
+      return {
+        ok: true,
+        alreadyAnswered: true,
+        record: existing,
+        showFeedback: room.meta.mode === "SELF_PACED" && room.meta.showScoreImmediately,
+      };
+    }
+
+    const evalResult = evaluateAnswer({
+      question: q,
+      selectedOptionIds: input.selectedOptionIds,
+      textAnswer: input.textAnswer,
+      responseMs,
+      currentStreak: player.streak,
+    });
+
+    const record: AnswerRecord = {
+      playerId: player.id,
+      questionIndex: input.questionIndex,
+      selectedOptionIds: input.selectedOptionIds,
+      textAnswer: input.textAnswer,
+      isCorrect: evalResult.isCorrect,
+      pointsEarned: evalResult.pointsEarned,
+      responseMs,
+      submittedAt: now,
+    };
+
+    qAnswers.set(player.id, record);
+
+    // Update distribution counts O(1)
+    let dist = room.distributions.get(input.questionIndex);
+    if (!dist) {
+      dist = new Map();
+      room.distributions.set(input.questionIndex, dist);
+    }
+    if (q.type === "MULTI_SELECT" && input.selectedOptionIds?.length) {
+      for (const optId of input.selectedOptionIds) {
+        dist.set(optId, (dist.get(optId) ?? 0) + 1);
+      }
+    } else {
+      dist.set(evalResult.normalizedChoiceKey, (dist.get(evalResult.normalizedChoiceKey) ?? 0) + 1);
+    }
+
+    // Update player totals
+    player.score += evalResult.pointsEarned;
+    player.answeredCount += 1;
+    player.totalResponseMs += responseMs;
+    if (q.type !== "POLL") {
+      if (evalResult.isCorrect) player.correctCount += 1;
+      player.streak = evalResult.newStreak;
+    }
+
+    return {
+      ok: true,
+      alreadyAnswered: false,
+      record,
+      showFeedback: room.meta.mode === "SELF_PACED" && room.meta.showScoreImmediately,
+    };
+  }
+
+  async getPlayerPersonalState(pin: string, playerId: string): Promise<PlayerPersonalState | null> {
+    const room = this.getRoom(pin);
+    if (!room) return null;
+    const player = room.players.get(playerId);
+    if (!player) return null;
+
+    const fullBoard = this.buildLeaderboard(room, 0);
+    const rankIdx = fullBoard.findIndex((entry) => entry.playerId === playerId);
+    const answeredIndices: number[] = [];
+    let lastAnswer: AnswerRecord | undefined;
+
+    for (const [qIdx, ansMap] of room.answers.entries()) {
+      const rec = ansMap.get(playerId);
+      if (rec) {
+        answeredIndices.push(qIdx);
+        if (qIdx === room.meta.currentQuestionIndex) {
+          lastAnswer = rec;
+        }
+      }
+    }
+
+    return {
+      player,
+      rank: rankIdx >= 0 ? rankIdx + 1 : fullBoard.length,
+      totalPlayers: fullBoard.length,
+      lastAnswer,
+      answeredIndices: answeredIndices.sort((a, b) => a - b),
+    };
+  }
+
+  async getLeaderboard(pin: string, limit = 10): Promise<LeaderboardEntry[]> {
+    const room = this.getRoom(pin);
+    if (!room) return [];
+    return this.buildLeaderboard(room, limit);
+  }
+
+  async applyHostAction(input: HostActionInput): Promise<{ ok: boolean; error?: string; state?: RoomPublicState }> {
+    const room = this.getRoom(input.pin);
+    if (!room) return { ok: false, error: "Room tidak ditemukan." };
+
+    const { meta } = room;
+    const now = Date.now();
+
+    switch (input.action) {
+      case "LOCK_ROOM":
+        meta.locked = true;
+        meta.version += 1;
+        break;
+
+      case "UNLOCK_ROOM":
+        meta.locked = false;
+        meta.version += 1;
+        break;
+
+      case "KICK_PLAYER": {
+        if (!input.playerId) return { ok: false, error: "playerId wajib diisi." };
+        const target = room.players.get(input.playerId);
+        if (target) {
+          target.kicked = true;
+          meta.version += 1;
+        }
+        break;
+      }
+
+      case "START_QUIZ": {
+        if (meta.mode === "SELF_PACED") {
+          meta.phase = "QUESTION";
+          meta.currentQuestionIndex = 0;
+          meta.phaseStartedAt = now;
+          meta.phaseEndsAt = meta.selfPacedTotalTimeSec ? now + meta.selfPacedTotalTimeSec * 1000 : 0;
+        } else {
+          const firstQ = room.questions[0];
+          meta.phase = "QUESTION";
+          meta.currentQuestionIndex = 0;
+          meta.phaseStartedAt = now + START_SYNC_BUFFER_MS;
+          meta.phaseEndsAt = meta.phaseStartedAt + (firstQ?.timeLimitSec ?? 20) * 1000;
+        }
+        meta.version += 1;
+        break;
+      }
+
+      case "NEXT_PHASE": {
+        if (meta.mode === "SELF_PACED") {
+          meta.phase = "PODIUM";
+          meta.phaseStartedAt = now;
+          meta.phaseEndsAt = 0;
+          meta.version += 1;
+          break;
+        }
+
+        if (meta.phase === "LOBBY") {
+          const firstQ = room.questions[0];
+          meta.phase = "QUESTION";
+          meta.currentQuestionIndex = 0;
+          meta.phaseStartedAt = now + START_SYNC_BUFFER_MS;
+          meta.phaseEndsAt = meta.phaseStartedAt + (firstQ?.timeLimitSec ?? 20) * 1000;
+        } else if (meta.phase === "QUESTION") {
+          meta.phase = "REVEAL";
+          meta.phaseStartedAt = now;
+          meta.phaseEndsAt = 0;
+        } else if (meta.phase === "REVEAL") {
+          if (meta.currentQuestionIndex + 1 >= meta.totalQuestions) {
+            meta.phase = "PODIUM";
+          } else {
+            meta.phase = "LEADERBOARD";
+          }
+          meta.phaseStartedAt = now;
+          meta.phaseEndsAt = 0;
+        } else if (meta.phase === "LEADERBOARD") {
+          const nextIdx = meta.currentQuestionIndex + 1;
+          if (nextIdx >= meta.totalQuestions) {
+            meta.phase = "PODIUM";
+            meta.phaseStartedAt = now;
+            meta.phaseEndsAt = 0;
+          } else {
+            const nextQ = room.questions[nextIdx];
+            meta.phase = "QUESTION";
+            meta.currentQuestionIndex = nextIdx;
+            meta.phaseStartedAt = now + START_SYNC_BUFFER_MS;
+            meta.phaseEndsAt = meta.phaseStartedAt + (nextQ?.timeLimitSec ?? 20) * 1000;
+          }
+        }
+        meta.version += 1;
+        break;
+      }
+
+      case "JUMP_QUESTION": {
+        const idx = input.questionIndex ?? 0;
+        if (idx < 0 || idx >= meta.totalQuestions) {
+          return { ok: false, error: "Nomor soal di luar jangkauan." };
+        }
+        const targetQ = room.questions[idx];
+        meta.phase = "QUESTION";
+        meta.currentQuestionIndex = idx;
+        meta.phaseStartedAt = now + START_SYNC_BUFFER_MS;
+        meta.phaseEndsAt = meta.phaseStartedAt + (targetQ?.timeLimitSec ?? 20) * 1000;
+        meta.version += 1;
+        break;
+      }
+
+      case "END_QUIZ":
+        meta.phase = "PODIUM";
+        meta.phaseStartedAt = now;
+        meta.phaseEndsAt = 0;
+        meta.version += 1;
+        break;
+    }
+
+    const state = this.buildPublicState(room);
+    roomEventBus.publish(input.pin, state);
+    return { ok: true, state };
+  }
+
+  async getHostPlayers(pin: string): Promise<PlayerRecord[]> {
+    const room = this.getRoom(pin);
+    if (!room) return [];
+    return Array.from(room.players.values())
+      .filter((p) => !p.kicked)
+      .sort((a, b) => b.joinedAt - a.joinedAt);
+  }
+
+  async getQuestionsForHost(pin: string): Promise<Question[] | null> {
+    return this.getRoom(pin)?.questions ?? null;
+  }
+
+  async exportFullSession(pin: string): Promise<RoomExportData | null> {
+    const room = this.getRoom(pin);
+    if (!room) return null;
+
+    const { hostTokenHash: _ignored, ...safeMeta } = room.meta;
+    void _ignored;
+
+    const leaderboard = this.buildLeaderboard(room, 0);
+    const players = Array.from(room.players.values()).filter((p) => !p.kicked);
+    const answersByQuestion: Record<number, AnswerRecord[]> = {};
+    const questionAnalytics: QuestionAnalytics[] = [];
+
+    room.questions.forEach((q, idx) => {
+      const ansMap = room.answers.get(idx);
+      const list = ansMap ? Array.from(ansMap.values()) : [];
+      answersByQuestion[idx] = list;
+
+      const distMap = room.distributions.get(idx) ?? new Map<string, number>();
+      const distribution: Record<string, number> = {};
+      for (const [k, v] of distMap.entries()) {
+        distribution[k] = v;
+      }
+
+      const correctCount = list.filter((a) => a.isCorrect).length;
+      const totalMs = list.reduce((sum, a) => sum + a.responseMs, 0);
+      questionAnalytics.push({
+        index: idx,
+        prompt: q.prompt,
+        type: q.type,
+        totalAnswered: list.length,
+        correctCount,
+        accuracyPercent: list.length > 0 ? Math.round((correctCount / list.length) * 100) : 0,
+        avgResponseMs: list.length > 0 ? Math.round(totalMs / list.length) : 0,
+        distribution,
+      });
+    });
+
+    return {
+      meta: safeMeta,
+      generatedAt: Date.now(),
+      leaderboard,
+      questionAnalytics,
+      players,
+      answersByQuestion,
+    };
+  }
+}

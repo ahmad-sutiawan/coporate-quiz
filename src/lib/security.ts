@@ -1,0 +1,236 @@
+import { z } from "zod";
+
+const DEV_FALLBACK_SECRET = "bps-quiz-local-dev-secret-do-not-use-in-production-2026";
+
+function getSigningSecret(): string {
+  return process.env.QUIZ_SIGNING_SECRET || DEV_FALLBACK_SECRET;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(input: string): Uint8Array {
+  const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((input.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function hmacSha256(message: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(getSigningSecret()),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return toBase64Url(new Uint8Array(signature));
+}
+
+export async function sha256Hex(value: string): Promise<string> {
+  const enc = new TextEncoder();
+  const digest = await crypto.subtle.digest("SHA-256", enc.encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export interface SignedTokenPayload {
+  role: "HOST" | "PLAYER";
+  pin: string;
+  sub: string; // hostId or playerId
+  iat: number;
+  exp: number;
+}
+
+export async function signSessionToken(
+  payload: Omit<SignedTokenPayload, "iat" | "exp">,
+  ttlSeconds = 86400
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const full: SignedTokenPayload = {
+    ...payload,
+    iat: now,
+    exp: now + ttlSeconds,
+  };
+  const body = toBase64Url(new TextEncoder().encode(JSON.stringify(full)));
+  const sig = await hmacSha256(body);
+  return `${body}.${sig}`;
+}
+
+export async function verifySessionToken(token: string | null | undefined): Promise<SignedTokenPayload | null> {
+  if (!token || !token.includes(".")) return null;
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+
+  const expected = await hmacSha256(body);
+  // Constant-time comparison
+  if (sig.length !== expected.length) return null;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i++) {
+    diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  if (diff !== 0) return null;
+
+  try {
+    const json = new TextDecoder().decode(fromBase64Url(body));
+    const parsed = JSON.parse(json) as SignedTokenPayload;
+    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function generateRoomPin(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  const num = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  return String(100000 + (num % 900000));
+}
+
+export function generateId(prefix = "id"): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `${prefix}_${hex}`;
+}
+
+// Lightweight profanity filter for corporate events (Indonesian + English common slurs)
+const BLOCKED_WORDS = [
+  "anjing",
+  "bangsat",
+  "kontol",
+  "memek",
+  "ngentot",
+  "jancok",
+  "goblok",
+  "tolol",
+  "fuck",
+  "shit",
+  "bitch",
+  "asshole",
+];
+
+export function sanitizeDisplayName(raw: string): { ok: boolean; value: string; reason?: string } {
+  const cleaned = raw.replace(/[<>]/g, "").trim().replace(/\s+/g, " ");
+  if (cleaned.length < 2) {
+    return { ok: false, value: cleaned, reason: "Nama minimal 2 karakter." };
+  }
+  if (cleaned.length > 60) {
+    return { ok: false, value: cleaned.slice(0, 60), reason: "Nama maksimal 60 karakter." };
+  }
+  const lower = cleaned.toLowerCase();
+  for (const word of BLOCKED_WORDS) {
+    if (lower.includes(word)) {
+      return { ok: false, value: cleaned, reason: "Nama mengandung kata yang tidak diperbolehkan." };
+    }
+  }
+  return { ok: true, value: cleaned };
+}
+
+// Lightweight in-memory sliding-window rate limiter per runtime instance
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function checkRateLimit(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const entry = rateBuckets.get(key);
+  if (!entry || entry.resetAt <= now) {
+    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= limit) {
+    return false;
+  }
+  entry.count++;
+  return true;
+}
+
+// Zod validation schemas for API routes
+export const QuestionOptionSchema = z.object({
+  id: z.string().min(1).max(16),
+  text: z.string().min(1).max(300),
+});
+
+export const QuestionSchema = z.object({
+  id: z.string().min(1).max(64),
+  type: z.enum(["MULTIPLE_CHOICE", "MULTI_SELECT", "TRUE_FALSE", "SHORT_TEXT", "POLL"]),
+  prompt: z.string().min(3).max(1200),
+  options: z.array(QuestionOptionSchema).max(6).default([]),
+  correctOptionIds: z.array(z.string()).max(6).default([]),
+  acceptedTexts: z.array(z.string().max(200)).max(20).optional(),
+  timeLimitSec: z.number().int().min(5).max(180).default(20),
+  points: z.number().int().min(0).max(5000).default(1000),
+  explanation: z.string().max(1000).optional(),
+});
+
+export const QuizPackageSchema = z.object({
+  version: z.literal("1.0").default("1.0"),
+  title: z.string().min(2).max(120),
+  subtitle: z.string().max(200).optional(),
+  organization: z.string().min(1).max(100).default("BPS QUIZ"),
+  logoDataUrl: z
+    .string()
+    .max(220_000, "Logo maksimal ~150KB (Base64)")
+    .refine(
+      (v) => !v || v.startsWith("data:image/png;base64,") || v.startsWith("data:image/jpeg;base64,") || v.startsWith("data:image/webp;base64,") || v.startsWith("data:image/svg+xml;base64,"),
+      "Format logo harus PNG, JPEG, WebP, atau SVG Base64"
+    )
+    .optional(),
+  settings: z.object({
+    mode: z.enum(["LIVE", "SELF_PACED"]).default("LIVE"),
+    theme: z.enum(["OBSIDIAN_GOLD", "EXECUTIVE_IVORY"]).default("OBSIDIAN_GOLD"),
+    accessPolicy: z.enum(["OPEN", "WHITELIST"]).default("OPEN"),
+    requireUnit: z.boolean().default(true),
+    shuffleQuestions: z.boolean().default(false),
+    shuffleOptions: z.boolean().default(false),
+    showScoreImmediately: z.boolean().default(true),
+    selfPacedTotalTimeSec: z.number().int().min(30).max(7200).optional(),
+    whitelist: z.array(z.string().max(100)).max(5000).default([]),
+  }),
+  questions: z.array(QuestionSchema).min(1).max(100),
+});
+
+export const CreateRoomBodySchema = z.object({
+  quiz: QuizPackageSchema,
+  hostPasscode: z.string().max(100).optional(),
+});
+
+export const JoinRoomBodySchema = z.object({
+  name: z.string().min(2).max(60),
+  unit: z.string().max(80).optional(),
+  identifier: z.string().max(80).optional(),
+});
+
+export const SubmitAnswerBodySchema = z.object({
+  questionIndex: z.number().int().min(0).max(100),
+  selectedOptionIds: z.array(z.string().max(16)).max(6).optional(),
+  textAnswer: z.string().max(200).optional(),
+  tabSwitches: z.number().int().min(0).max(500).optional(),
+});
+
+export const HostActionBodySchema = z.object({
+  action: z.enum([
+    "START_QUIZ",
+    "NEXT_PHASE",
+    "JUMP_QUESTION",
+    "LOCK_ROOM",
+    "UNLOCK_ROOM",
+    "KICK_PLAYER",
+    "END_QUIZ",
+  ]),
+  questionIndex: z.number().int().min(0).max(100).optional(),
+  playerId: z.string().max(64).optional(),
+});

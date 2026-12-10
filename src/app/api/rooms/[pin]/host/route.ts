@@ -1,0 +1,96 @@
+import { NextRequest, NextResponse } from "next/server";
+import { HostActionBodySchema, sha256Hex, verifySessionToken } from "@/lib/security";
+import { getQuizStore } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
+
+async function authorizeHost(req: NextRequest, pin: string): Promise<boolean> {
+  const authHeader = req.headers.get("authorization");
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  const session = await verifySessionToken(token);
+  if (!session || session.role !== "HOST" || session.pin !== pin) return false;
+
+  const store = getQuizStore();
+  const meta = await store.getRoomMeta(pin);
+  if (!meta) return false;
+  const hash = await sha256Hex(token!);
+  return hash === meta.hostTokenHash;
+}
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ pin: string }> }
+) {
+  try {
+    const { pin } = await context.params;
+    const cleanPin = pin.trim();
+    const allowed = await authorizeHost(req, cleanPin);
+    if (!allowed) {
+      return NextResponse.json({ error: "Akses Host tidak valid." }, { status: 401 });
+    }
+
+    const store = getQuizStore();
+    const [state, players, questions, leaderboard] = await Promise.all([
+      store.getPublicState(cleanPin),
+      store.getHostPlayers(cleanPin),
+      store.getQuestionsForHost(cleanPin),
+      store.getLeaderboard(cleanPin, 20),
+    ]);
+
+    if (!state) {
+      return NextResponse.json({ error: "Room tidak ditemukan." }, { status: 404 });
+    }
+
+    return NextResponse.json(
+      {
+        state,
+        players: players.slice(0, 200), // Cap UI list to 200 recent players to keep Host UI snappy
+        totalPlayers: players.length,
+        questions: questions ?? [],
+        leaderboard,
+        adapter: store.adapterName,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err) {
+    console.error("[GET /api/rooms/[pin]/host]", err);
+    return NextResponse.json({ error: "Gagal memuat dashboard Host." }, { status: 500 });
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ pin: string }> }
+) {
+  try {
+    const { pin } = await context.params;
+    const cleanPin = pin.trim();
+    const allowed = await authorizeHost(req, cleanPin);
+    if (!allowed) {
+      return NextResponse.json({ error: "Akses Host tidak valid." }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const parsed = HostActionBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Aksi Host tidak valid." }, { status: 400 });
+    }
+
+    const store = getQuizStore();
+    const result = await store.applyHostAction({
+      pin: cleanPin,
+      action: parsed.data.action,
+      questionIndex: parsed.data.questionIndex,
+      playerId: parsed.data.playerId,
+    });
+
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+
+    return NextResponse.json({ ok: true, state: result.state });
+  } catch (err) {
+    console.error("[POST /api/rooms/[pin]/host]", err);
+    return NextResponse.json({ error: "Gagal menjalankan aksi Host." }, { status: 500 });
+  }
+}
