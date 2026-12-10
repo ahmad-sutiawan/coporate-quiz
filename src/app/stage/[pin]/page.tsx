@@ -730,11 +730,6 @@ function StageViewInner({ pin }: { pin: string }) {
           )}
         </AnimatePresence>
       </section>
-
-      <footer className="flex items-center justify-between text-xs text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-4">
-        <span>{state.organization} • Layar Panggung Resmi</span>
-        <span className="font-mono-num">BPS QUIZ • Corporate Lux</span>
-      </footer>
     </main>
   );
 }
