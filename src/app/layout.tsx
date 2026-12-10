@@ -34,6 +34,10 @@ export const metadata: Metadata = {
   title: "BPS QUIZ — Executive Realtime Quiz Platform",
   description:
     "Platform kuis interaktif berkelas Corporate Luxury untuk 2.000+ peserta simultan secara realtime, eksklusif, cepat, dan aman.",
+  icons: {
+    icon: "/logo-bps.png",
+    apple: "/logo-bps.png",
+  },
 };
 
 export const viewport: Viewport = {
