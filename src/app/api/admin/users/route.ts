@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminCredentials, verifyAdminRequest } from "@/lib/admin-auth";
-import { CreateAdminUserSchema, hashPassword } from "@/lib/security";
+import { CreateAdminUserSchema, checkRateLimit, hashPassword } from "@/lib/security";
 import { getQuizStore } from "@/lib/store";
 import type { AdminUserPublic } from "@/types/quiz";
 
@@ -38,6 +38,11 @@ export async function POST(req: NextRequest) {
     const admin = await verifyAdminRequest(req);
     if (!admin.ok || !admin.username) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    if (!checkRateLimit(`admin-users:${ip}`, 20, 60_000)) {
+      return NextResponse.json({ error: "Terlalu banyak permintaan. Coba lagi sebentar." }, { status: 429 });
     }
 
     const body = await req.json();
@@ -80,6 +85,11 @@ export async function DELETE(req: NextRequest) {
     const admin = await verifyAdminRequest(req);
     if (!admin.ok || !admin.username) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    if (!checkRateLimit(`admin-users:${ip}`, 20, 60_000)) {
+      return NextResponse.json({ error: "Terlalu banyak permintaan. Coba lagi sebentar." }, { status: 429 });
     }
 
     const target = req.nextUrl.searchParams.get("username")?.trim().toLowerCase() || "";
