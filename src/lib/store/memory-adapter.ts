@@ -73,12 +73,13 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
 
   private buildLeaderboard(room: MemoryRoom, limit = 10): LeaderboardEntry[] {
     const activePlayers = Array.from(room.players.values()).filter((p) => !p.kicked);
+    // Primary weight: highest correctCount DESC; Secondary weight: fastest totalResponseMs ASC; Tertiary: score DESC
     activePlayers.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
       if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
       const aTotal = a.answeredCount > 0 ? a.totalResponseMs : Number.MAX_SAFE_INTEGER;
       const bTotal = b.answeredCount > 0 ? b.totalResponseMs : Number.MAX_SAFE_INTEGER;
-      return aTotal - bTotal;
+      if (aTotal !== bTotal) return aTotal - bTotal;
+      return b.score - a.score;
     });
 
     const sliced = limit > 0 ? activePlayers.slice(0, limit) : activePlayers;
@@ -415,7 +416,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     player.answeredCount += 1;
     // In SELF_PACED mode, totalResponseMs records true wall-clock time from Quiz Start -> Finish
     if (room.meta.mode === "SELF_PACED") {
-      player.totalResponseMs = Math.max(500, now - room.meta.phaseStartedAt);
+      player.totalResponseMs = Math.max(1, now - room.meta.phaseStartedAt);
     } else {
       player.totalResponseMs += responseMs;
     }
@@ -523,9 +524,9 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
             meta.phaseStartedAt = now;
             meta.phaseEndsAt = now + durationMs;
           } else if (meta.phase === "QUESTION") {
-            meta.phase = "LEADERBOARD";
+            meta.phase = "COUNTDOWN";
             meta.phaseStartedAt = now;
-            meta.phaseEndsAt = now + FINAL_LEADERBOARD_PAUSE_MS;
+            meta.phaseEndsAt = now + PODIUM_COUNTDOWN_MS;
           } else if (meta.phase === "LEADERBOARD") {
             meta.phase = "COUNTDOWN";
             meta.phaseStartedAt = now;

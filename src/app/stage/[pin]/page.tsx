@@ -622,21 +622,30 @@ function StageViewInner({ pin }: { pin: string }) {
             </motion.div>
           )}
 
-          {/* STAGE: COUNTDOWN — DRAMATIC FULLSCREEN 10 -> 1 BEFORE PODIUM */}
+          {/* STAGE: COUNTDOWN — ALERT WAKTU HABIS + DRAMATIC FULLSCREEN 10 -> 1 BEFORE PODIUM */}
           {state.phase === "COUNTDOWN" && (
             <motion.div
               key="stage-dramatic-countdown"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="relative flex flex-col items-center justify-center text-center w-full py-12"
+              className="relative flex flex-col items-center justify-center text-center w-full py-10"
             >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-sm bg-rose-500/20 border border-rose-500/50 text-rose-300 text-xs sm:text-sm font-extrabold uppercase tracking-[0.28em] mb-4 animate-pulse"
+              >
+                <Lock className="w-4 h-4" />
+                <span>WAKTU HABIS! SEMUA JAWABAN TERKUNCI</span>
+              </motion.div>
+
               <motion.span
-                initial={{ opacity: 0, y: -12 }}
+                initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="text-xs sm:text-sm uppercase tracking-[0.38em] text-[#D4AF37] font-bold mb-6"
               >
-                {remainingSec <= 3 ? "BERSIAP... JUARA AKAN DIUMUMKAN!" : "MENYIAPKAN PODIUM JUARA"}
+                {remainingSec <= 3 ? "BERSIAP... JUARA AKAN DIUMUMKAN!" : "MENUJU PODIUM JUARA DALAM"}
               </motion.span>
 
               <div className="relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80">

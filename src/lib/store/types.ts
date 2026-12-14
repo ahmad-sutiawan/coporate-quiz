@@ -123,24 +123,15 @@ export function toPublicQuestion(q: Question, index: number): PublicQuestion {
 
 /**
  * Deterministic server-side timed phase state machine:
- *   QUESTION (sessionDurationMin) -> LEADERBOARD (60s pause) -> COUNTDOWN (10s dramatic) -> PODIUM
+ *   QUESTION (sessionDurationMin) -> COUNTDOWN (10s "Waktu Habis!" alert + 10..1) -> PODIUM
  * Returns true if meta mutated and must be persisted.
  */
 export function advanceTimedMetaIfExpired(meta: RoomMeta, now: number): boolean {
   if (meta.mode !== "SELF_PACED") return false;
   let changed = false;
 
-  for (let guard = 0; guard < 4; guard++) {
+  for (let guard = 0; guard < 3; guard++) {
     if (meta.phase === "QUESTION" && meta.phaseEndsAt > 0 && now >= meta.phaseEndsAt) {
-      const boundary = meta.phaseEndsAt;
-      meta.phase = "LEADERBOARD";
-      meta.phaseStartedAt = boundary;
-      meta.phaseEndsAt = boundary + FINAL_LEADERBOARD_PAUSE_MS;
-      meta.version += 1;
-      changed = true;
-      continue;
-    }
-    if (meta.phase === "LEADERBOARD" && meta.phaseEndsAt > 0 && now >= meta.phaseEndsAt) {
       const boundary = meta.phaseEndsAt;
       meta.phase = "COUNTDOWN";
       meta.phaseStartedAt = boundary;

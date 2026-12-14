@@ -573,7 +573,7 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     player.answeredCount += 1;
     player.totalResponseMs =
       meta.mode === "SELF_PACED"
-        ? Math.max(500, now - meta.phaseStartedAt)
+        ? Math.max(1, now - meta.phaseStartedAt)
         : player.totalResponseMs + responseMs;
     if (q.type !== "POLL") {
       if (evalResult.isCorrect) player.correctCount += 1;
@@ -590,11 +590,14 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
       distOps.push(this.redis.hincrby(distKey, evalResult.normalizedChoiceKey, 1));
     }
 
+    // Composite sortable ZSET score: primary = correctCount DESC, secondary = fastest totalResponseMs ASC
+    const MAX_TIME_WINDOW = 10_000_000; // ~2.7 hours in ms
+    const timeBonus = Math.max(0, MAX_TIME_WINDOW - Math.min(player.totalResponseMs, MAX_TIME_WINDOW));
+    const compositeRankScore = player.correctCount * MAX_TIME_WINDOW + (player.answeredCount > 0 ? timeBonus : 0);
+
     await Promise.all([
       this.redis.hset(kPlayers(input.pin), player.id, JSON.stringify(player)),
-      evalResult.pointsEarned > 0
-        ? this.redis.zincrby(kScores(input.pin), evalResult.pointsEarned, player.id)
-        : Promise.resolve(),
+      this.redis.zadd(kScores(input.pin), compositeRankScore, player.id),
       ...distOps,
       this.redis.expire(ansKey, ROOM_TTL_SECONDS),
       this.redis.expire(distKey, ROOM_TTL_SECONDS),
@@ -663,7 +666,7 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
         email: p.email,
         unit: p.unit,
         identifier: p.identifier,
-        score: Math.round(entry.score),
+        score: Math.round(p.score),
         correctCount: p.correctCount,
         streak: p.streak,
         avgResponseMs: p.answeredCount > 0 ? Math.round(p.totalResponseMs / p.answeredCount) : 0,
@@ -672,11 +675,11 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     });
 
     result.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
       if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
       const aT = a.totalResponseMs > 0 ? a.totalResponseMs : Number.MAX_SAFE_INTEGER;
       const bT = b.totalResponseMs > 0 ? b.totalResponseMs : Number.MAX_SAFE_INTEGER;
-      return aT - bT;
+      if (aT !== bT) return aT - bT;
+      return b.score - a.score;
     });
     result.forEach((item, idx) => {
       item.rank = idx + 1;
@@ -740,9 +743,9 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
             meta.phaseStartedAt = now;
             meta.phaseEndsAt = now + durationMs;
           } else if (meta.phase === "QUESTION") {
-            meta.phase = "LEADERBOARD";
+            meta.phase = "COUNTDOWN";
             meta.phaseStartedAt = now;
-            meta.phaseEndsAt = now + FINAL_LEADERBOARD_PAUSE_MS;
+            meta.phaseEndsAt = now + PODIUM_COUNTDOWN_MS;
           } else if (meta.phase === "LEADERBOARD") {
             meta.phase = "COUNTDOWN";
             meta.phaseStartedAt = now;

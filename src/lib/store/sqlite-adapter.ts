@@ -252,15 +252,18 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
   }
 
   async getLeaderboard(pin: string, limit = 10): Promise<LeaderboardEntry[]> {
+    // Primary weight: correct_count DESC; Secondary: fastest total_response_ms ASC; Tertiary: score DESC
     const sql =
       limit > 0
         ? `SELECT * FROM players WHERE pin = ? AND kicked = 0
-           ORDER BY score DESC, correct_count DESC,
-           CASE WHEN answered_count > 0 THEN total_response_ms ELSE 999999999 END ASC
+           ORDER BY correct_count DESC,
+           CASE WHEN answered_count > 0 THEN total_response_ms ELSE 999999999 END ASC,
+           score DESC
            LIMIT ?`
         : `SELECT * FROM players WHERE pin = ? AND kicked = 0
-           ORDER BY score DESC, correct_count DESC,
-           CASE WHEN answered_count > 0 THEN total_response_ms ELSE 999999999 END ASC`;
+           ORDER BY correct_count DESC,
+           CASE WHEN answered_count > 0 THEN total_response_ms ELSE 999999999 END ASC,
+           score DESC`;
 
     const rows = (
       limit > 0 ? this.db.prepare(sql).all(pin, limit) : this.db.prepare(sql).all(pin)
@@ -554,7 +557,7 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       const nextStreak = q.type !== "POLL" ? evalResult.newStreak : player.streak;
       const nextTotalMs =
         room.meta.mode === "SELF_PACED"
-          ? Math.max(500, now - room.meta.phaseStartedAt)
+          ? Math.max(1, now - room.meta.phaseStartedAt)
           : player.totalResponseMs + responseMs;
 
       this.db
@@ -677,9 +680,9 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
             meta.phaseStartedAt = now;
             meta.phaseEndsAt = now + durationMs;
           } else if (meta.phase === "QUESTION") {
-            meta.phase = "LEADERBOARD";
+            meta.phase = "COUNTDOWN";
             meta.phaseStartedAt = now;
-            meta.phaseEndsAt = now + FINAL_LEADERBOARD_PAUSE_MS;
+            meta.phaseEndsAt = now + PODIUM_COUNTDOWN_MS;
           } else if (meta.phase === "LEADERBOARD") {
             meta.phase = "COUNTDOWN";
             meta.phaseStartedAt = now;

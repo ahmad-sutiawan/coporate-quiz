@@ -270,7 +270,7 @@ describe("SqliteStoreAdapter (WAL Mode) — Persistent 2,000-Participant Concurr
     expect(active[0].pin).toBe("777888");
   });
 
-  it("auto-transitions QUESTION -> LEADERBOARD (60s) -> COUNTDOWN (10s) -> PODIUM cleanly", async () => {
+  it("auto-transitions QUESTION -> COUNTDOWN (10s Waktu Habis) -> PODIUM cleanly", async () => {
     const store = new MemoryStoreAdapter();
     const pkg = structuredClone(QUIZ_PRESETS[0].pkg);
     pkg.settings.mode = "SELF_PACED";
@@ -287,22 +287,66 @@ describe("SqliteStoreAdapter (WAL Mode) — Persistent 2,000-Participant Concurr
     const sessionEnd = meta.phaseEndsAt;
     expect(sessionEnd - meta.phaseStartedAt).toBe(10 * 60_000);
 
-    // 1. Right at session end -> transitions to LEADERBOARD (60s pause)
+    // 1. Right at session end -> transitions directly to COUNTDOWN (10s)
     expect(advanceTimedMetaIfExpired(meta, sessionEnd)).toBe(true);
-    expect(meta.phase).toBe("LEADERBOARD");
-    expect(meta.phaseEndsAt).toBe(sessionEnd + FINAL_LEADERBOARD_PAUSE_MS);
-
-    // 2. Right after 60s pause -> transitions to COUNTDOWN (10s dramatic)
-    expect(advanceTimedMetaIfExpired(meta, sessionEnd + FINAL_LEADERBOARD_PAUSE_MS)).toBe(true);
     expect(meta.phase).toBe("COUNTDOWN");
-    expect(meta.phaseEndsAt).toBe(sessionEnd + FINAL_LEADERBOARD_PAUSE_MS + PODIUM_COUNTDOWN_MS);
+    expect(meta.phaseEndsAt).toBe(sessionEnd + PODIUM_COUNTDOWN_MS);
 
-    // 3. Right after 10s countdown -> transitions to PODIUM
-    expect(
-      advanceTimedMetaIfExpired(meta, sessionEnd + FINAL_LEADERBOARD_PAUSE_MS + PODIUM_COUNTDOWN_MS)
-    ).toBe(true);
+    // 2. Right after 10s countdown -> transitions directly to PODIUM
+    expect(advanceTimedMetaIfExpired(meta, sessionEnd + PODIUM_COUNTDOWN_MS)).toBe(true);
     expect(meta.phase).toBe("PODIUM");
     expect(meta.phaseEndsAt).toBe(0);
+  });
+
+  it("ranks primarily by correctCount DESC and breaks identical correctCount ties strictly by fastest time in SQLite WAL", async () => {
+    const store = new SqliteStoreAdapter(":memory:");
+    const pkg = structuredClone(QUIZ_PRESETS[0].pkg);
+    pkg.settings.mode = "SELF_PACED";
+    pkg.settings.sessionDurationMin = 5;
+    const hostHash = await sha256Hex("rank-host");
+    const code = generateAccessCode();
+    const grant = await computeAccessGrantKey("888222", code);
+
+    await store.createRoom("888222", pkg, hostHash, code, grant);
+    const names = ["Lambat", "Sedang", "Tercepat", "Cepat2", "SalahSatu"];
+    for (let i = 0; i < names.length; i++) {
+      await store.joinPlayer({
+        pin: "888222",
+        playerId: `p_${i}`,
+        name: names[i],
+        email: `p${i}@besibps.com`,
+        unit: "IT",
+      });
+    }
+    await store.applyHostAction({ pin: "888222", action: "START_QUIZ" });
+
+    // Submit answers in controlled chronological order so wall-clock totalResponseMs differs strictly:
+    // p_2 (Tercepat) finishes first, then p_3 (Cepat2), then p_1 (Sedang), then p_0 (Lambat) — all 2/2 correct!
+    // p_4 (SalahSatu) gets only 1/2 correct even though fast.
+    const submitBothCorrect = async (pid: string, delayMs: number) => {
+      await new Promise((r) => setTimeout(r, delayMs));
+      await store.submitAnswer({ pin: "888222", playerId: pid, questionIndex: 0, selectedOptionIds: ["B"] });
+      await store.submitAnswer({ pin: "888222", playerId: pid, questionIndex: 1, selectedOptionIds: ["A"] });
+    };
+
+    // SalahSatu answers fastest but only 1 correct (Q0 wrong, Q1 right)
+    await store.submitAnswer({ pin: "888222", playerId: "p_4", questionIndex: 0, selectedOptionIds: ["A"] });
+    await store.submitAnswer({ pin: "888222", playerId: "p_4", questionIndex: 1, selectedOptionIds: ["A"] });
+
+    await submitBothCorrect("p_2", 15); // Tercepat (2 correct)
+    await submitBothCorrect("p_3", 25); // Cepat2 (2 correct)
+    await submitBothCorrect("p_1", 25); // Sedang (2 correct)
+    await submitBothCorrect("p_0", 25); // Lambat (2 correct)
+
+    const lb = await store.getLeaderboard("888222", 10);
+    // Primary: correctCount DESC (all four 2-correct users beat 1-correct user)
+    // Secondary: fastest totalResponseMs ASC
+    expect(lb.map((e) => e.name)).toEqual(["Tercepat", "Cepat2", "Sedang", "Lambat", "SalahSatu"]);
+    expect(lb[0].correctCount).toBe(2);
+    expect(lb[4].correctCount).toBe(1);
+    expect(lb[0].totalResponseMs).toBeLessThanOrEqual(lb[1].totalResponseMs);
+    expect(lb[1].totalResponseMs).toBeLessThanOrEqual(lb[2].totalResponseMs);
+    expect(lb[2].totalResponseMs).toBeLessThanOrEqual(lb[3].totalResponseMs);
   });
 
   it("creates, verifies PBKDF2 password, lists, and deletes additional Admin accounts in SQLite", async () => {

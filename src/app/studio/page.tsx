@@ -425,7 +425,7 @@ function StudioInner() {
                   className="w-full lux-input px-3 py-2.5 text-xs font-mono-num font-bold"
                 />
                 <p className="text-[10px] text-[var(--text-secondary)] mt-1">
-                  Timer hitung mundur global. Saat habis → Lock → Jeda 1 mnt → Countdown 10 dtk → Podium.
+                  Timer global semua peserta. Saat habis → Alert Waktu Habis + Countdown 10 dtk → Podium Juara.
                 </p>
               </div>
               <div>

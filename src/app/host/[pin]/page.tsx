@@ -238,9 +238,9 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
     state.phase === "LOBBY"
       ? `Mulai Kuis Sekarang (${state.sessionDurationMin ?? 10} Menit)`
       : state.phase === "QUESTION"
-        ? "Akhiri Sesi Sekarang → Klasemen Akhir (Jeda 1 Menit)"
+        ? "Akhiri Sesi Sekarang → Hitung Mundur 10 Detik"
         : state.phase === "LEADERBOARD"
-          ? "Lewati Jeda → Mulai Hitung Mundur 10 Detik"
+          ? "Mulai Hitung Mundur 10 Detik → Podium"
           : state.phase === "COUNTDOWN"
             ? "Langsung Tampilkan Podium Juara"
             : "Sesi Selesai";
@@ -356,6 +356,26 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                 )}
               </div>
             </div>
+
+            {/* Alert Banner on Host Controller when Session Time Expires -> 10s Countdown */}
+            {state.phase === "COUNTDOWN" && (
+              <div className="mb-5 p-4 rounded-md bg-rose-500/15 border border-rose-500/50 flex items-center justify-between gap-4 animate-pulse">
+                <div className="flex items-center gap-3">
+                  <Lock className="w-5 h-5 text-rose-400 shrink-0" />
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-[0.2em] text-rose-300">
+                      WAKTU HABIS! SEMUA PESERTA TERKUNCI
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      Menghitung mundur menuju Podium Juara 1-2-3...
+                    </div>
+                  </div>
+                </div>
+                <div className="font-mono-num text-3xl font-extrabold text-[#F3DC94] shrink-0">
+                  {Math.max(1, remainingSec)}s
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
               <div className="p-4 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)]">

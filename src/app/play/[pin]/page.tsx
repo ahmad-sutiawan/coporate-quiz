@@ -771,7 +771,10 @@ function PlayRoomInner({ pin }: { pin: string }) {
                           <span className="font-mono-num font-bold text-[#F3DC94]">#{w.rank}</span>
                           <span className="font-semibold truncate">{w.name}</span>
                         </div>
-                        <div className="flex items-center gap-2.5 shrink-0 font-mono-num">
+                        <div className="flex items-center gap-2 shrink-0 font-mono-num">
+                          <span className="text-[10px] text-emerald-400">
+                            {w.correctCount}/{state.totalQuestions}
+                          </span>
                           <span className="text-[10px] text-sky-300">{formatDurationMs(w.totalResponseMs)}</span>
                           <span className="font-bold text-[#F3DC94]">{w.score.toLocaleString("id-ID")}</span>
                         </div>
@@ -1077,8 +1080,45 @@ function PlayRoomInner({ pin }: { pin: string }) {
             </motion.div>
           )}
 
-          {/* PHASE: LEADERBOARD / COUNTDOWN / PODIUM (LOCKED!) */}
-          {(state.phase === "LEADERBOARD" || state.phase === "COUNTDOWN" || state.phase === "PODIUM") && (
+          {/* PHASE: COUNTDOWN (WAKTU HABIS! ALERT + 10 -> 1 COUNTDOWN) */}
+          {state.phase === "COUNTDOWN" && (
+            <motion.div
+              key="play-waktu-habis-countdown"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <LuxCard variant="gold" corners className="p-8 text-center space-y-5">
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-sm bg-rose-500/20 border border-rose-500/50 text-rose-300 text-xs font-extrabold uppercase tracking-[0.22em] animate-pulse">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>WAKTU HABIS!</span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Waktu pengerjaan kuis telah berakhir &amp; seluruh jawaban telah terkunci. Menuju pengumuman Podium Juara:
+                </p>
+                <motion.div
+                  key={remainingSec}
+                  initial={{ scale: 1.5, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="font-mono-num text-7xl font-extrabold lux-gold-text py-2"
+                >
+                  {Math.max(1, remainingSec)}
+                </motion.div>
+                {personal && (
+                  <div className="text-xs font-mono-num text-[var(--text-secondary)] pt-2 border-t border-[var(--border-subtle)]">
+                    Peringkat Sementara Anda: <strong className="text-[#F3DC94]">#{personal.rank}</strong> •{" "}
+                    <strong className="text-emerald-400">
+                      {personal.player.correctCount}/{state.totalQuestions} Benar
+                    </strong>{" "}
+                    • <strong className="text-sky-300">{formatDurationMs(personal.player.totalResponseMs)}</strong>
+                  </div>
+                )}
+              </LuxCard>
+            </motion.div>
+          )}
+
+          {/* PHASE: LEADERBOARD / PODIUM (LOCKED!) */}
+          {(state.phase === "LEADERBOARD" || state.phase === "PODIUM") && (
             <motion.div
               key={`board-${state.phase}`}
               initial={{ opacity: 0, y: 18 }}
@@ -1089,19 +1129,13 @@ function PlayRoomInner({ pin }: { pin: string }) {
                 <div className="w-16 h-16 rounded-md lux-gold-gradient mx-auto flex items-center justify-center">
                   {state.phase === "PODIUM" ? (
                     <Crown className="w-8 h-8 text-[#06080D]" />
-                  ) : state.phase === "COUNTDOWN" ? (
-                    <Clock className="w-8 h-8 text-[#06080D] animate-pulse" />
                   ) : (
                     <Trophy className="w-8 h-8 text-[#06080D]" />
                   )}
                 </div>
                 <div>
                   <span className="text-[11px] uppercase tracking-[0.24em] text-[#D4AF37] font-semibold">
-                    {state.phase === "PODIUM"
-                      ? "Hasil Akhir"
-                      : state.phase === "COUNTDOWN"
-                        ? `Pengumuman Podium dalam ${Math.max(1, remainingSec)}...`
-                        : "Waktu Habis • Klasemen Akhir"}
+                    {state.phase === "PODIUM" ? "Hasil Akhir" : "Waktu Habis • Klasemen Akhir"}
                   </span>
                   <h2 className="font-display text-4xl font-extrabold mt-1">
                     Peringkat #{personal?.rank ?? "-"}
@@ -1166,12 +1200,41 @@ function PlayRoomInner({ pin }: { pin: string }) {
                             {w.unit && <div className="text-[10px] text-[var(--text-secondary)] truncate">{w.unit}</div>}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2.5 shrink-0 font-mono-num">
+                        <div className="flex items-center gap-2 shrink-0 font-mono-num">
+                          <span className="text-[10px] text-emerald-400">
+                            {w.correctCount}/{state.totalQuestions}
+                          </span>
                           <span className="text-[10px] text-sky-300">{formatDurationMs(w.totalResponseMs)}</span>
                           <span className="font-bold text-[#F3DC94]">{w.score.toLocaleString("id-ID")}</span>
                         </div>
                       </div>
                     ))}
+
+                    {state.leaderboard.length > 3 && (
+                      <div className="pt-2 space-y-1.5">
+                        <div className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-secondary)] font-semibold text-center">
+                          Peringkat 4 – {Math.min(10, state.leaderboard.length)}
+                        </div>
+                        {state.leaderboard.slice(3, 10).map((w) => (
+                          <div
+                            key={w.playerId}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40 text-[11px]"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono-num font-bold text-[var(--text-secondary)]">#{w.rank}</span>
+                              <div className="truncate font-medium">{w.name}</div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 font-mono-num">
+                              <span className="text-[10px] text-emerald-400">
+                                {w.correctCount}/{state.totalQuestions}
+                              </span>
+                              <span className="text-[10px] text-sky-300">{formatDurationMs(w.totalResponseMs)}</span>
+                              <span className="font-bold text-[#F3DC94]">{w.score.toLocaleString("id-ID")}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
