@@ -191,6 +191,95 @@ class CorporateSoundEngine {
   }
 
   /**
+   * Crisp mechanical wooden/metallic peg click as the Spinning Wheel needle
+   * crosses each segment boundary. Pitch & loudness subtly respond to wheel speed.
+   */
+  public wheelTick(speedRatio = 0.5) {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, speedRatio));
+
+    // Crisp transient click
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    const startFreq = 720 + clamped * 520;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.032);
+
+    const peakVol = 0.075 + clamped * 0.06;
+    gain.gain.setValueAtTime(0.0005, now);
+    gain.gain.exponentialRampToValueAtTime(peakVol, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  /**
+   * Celebratory winning fanfare + shimmering gala chord + soft applause noise burst
+   * when the Spinning Wheel lands on a prize.
+   */
+  public wheelWin() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Triumphant brassy arpeggio (C5 -> E5 -> G5 -> C6 -> E6 -> G6)
+    const arp = [
+      { f: 523.25, d: 0.0, dur: 0.35, v: 0.11 },
+      { f: 659.25, d: 0.09, dur: 0.35, v: 0.11 },
+      { f: 783.99, d: 0.18, dur: 0.4, v: 0.12 },
+      { f: 1046.5, d: 0.28, dur: 0.85, v: 0.14 },
+      { f: 1318.51, d: 0.36, dur: 0.85, v: 0.1 },
+      { f: 1567.98, d: 0.44, dur: 1.0, v: 0.09 },
+    ];
+    arp.forEach((n) => {
+      this.playTone(n.f, n.dur, "triangle", n.v, n.d);
+      this.playTone(n.f * 0.5, n.dur * 0.9, "sine", n.v * 0.6, n.d);
+    });
+
+    // 2. Warm celebratory chord swell
+    [261.63, 329.63, 392.0, 523.25].forEach((freq) => {
+      this.playTone(freq, 1.4, "sine", 0.055, 0.28);
+    });
+
+    // 3. Soft filtered applause / shimmer burst (1.4s)
+    try {
+      const sampleRate = ctx.sampleRate;
+      const length = Math.floor(sampleRate * 1.4);
+      const buffer = ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.45;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1400, now + 0.22);
+      filter.Q.setValueAtTime(0.8, now + 0.22);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now + 0.22);
+      nGain.gain.linearRampToValueAtTime(0.065, now + 0.45);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.6);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(now + 0.22);
+      noise.stop(now + 1.65);
+    } catch {
+      // Ignore if noise buffer creation fails
+    }
+  }
+
+  /**
    * Plays `/audio/podium.mp3` synchronously (preserving browser user-gesture token!)
    * for 2 minutes (120s). Falls back to Web Audio synthesizer only if MP3 fails to load.
    */

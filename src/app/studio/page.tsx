@@ -289,7 +289,7 @@ function StudioInner() {
         <div className="max-w-6xl mx-auto px-5 h-18 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Link
-              href="/admin"
+              href="/admin/quiz"
               className="p-2 rounded-md border border-[var(--border-subtle)] hover:border-[#D4AF37] transition"
             >
               <ArrowLeft className="w-4 h-4" />

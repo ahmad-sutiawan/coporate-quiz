@@ -5,60 +5,25 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  ExternalLink,
-  KeyRound,
-  Layers,
+  ArrowRight,
+  Gift,
   LogOut,
-  Monitor,
-  Play,
   Radio,
   ShieldCheck,
   Sparkles,
-  Trash2,
-  UserPlus,
-  Users,
-  X,
+  Trophy,
   Zap,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
-import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
-import { QUIZ_PRESETS } from "@/data/presets";
-import type { ActiveRoomSummary, AdminUserPublic } from "@/types/quiz";
+import { loadWheelState } from "@/lib/wheel";
 
-const HIDDEN_PRESETS_KEY = "bps_quiz_hidden_presets_v1";
-
-export default function AdminDashboardPage() {
+export default function AdminPortalHubPage() {
   const router = useRouter();
   const [username, setUsername] = useState<string>("admin");
-  const [customPin, setCustomPin] = useState("");
-  const [customCode, setCustomCode] = useState("");
-  const [sessionDurationMin, setSessionDurationMin] = useState(10);
-  const [activeRooms, setActiveRooms] = useState<ActiveRoomSummary[]>([]);
-  const [hiddenPresetIds, setHiddenPresetIds] = useState<string[]>([]);
-  const [launchingId, setLaunchingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // Admin Account Management state
-  const [showAdminPanel, setShowAdminPanel] = useState(false);
-  const [adminUsers, setAdminUsers] = useState<AdminUserPublic[]>([]);
-  const [newAdminUsername, setNewAdminUsername] = useState("");
-  const [newAdminName, setNewAdminName] = useState("");
-  const [newAdminPassword, setNewAdminPassword] = useState("");
-  const [adminSaving, setAdminSaving] = useState(false);
-  const [adminMsg, setAdminMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  const loadAdminUsers = async () => {
-    try {
-      const r = await fetch("/api/admin/users");
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d.users)) setAdminUsers(d.users);
-      }
-    } catch {
-      // Ignore
-    }
-  };
+  const [activeRoomCount, setActiveRoomCount] = useState<number>(0);
+  const [wheelPrizeCount, setWheelPrizeCount] = useState<number>(6);
+  const [wheelStockTotal, setWheelStockTotal] = useState<number>(29);
 
   useEffect(() => {
     fetch("/api/admin/auth/me")
@@ -68,92 +33,22 @@ export default function AdminDashboardPage() {
       })
       .catch(() => {});
 
-    const loadRooms = () => {
-      fetch("/api/admin/rooms")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (Array.isArray(data?.rooms)) setActiveRooms(data.rooms);
-        })
-        .catch(() => {});
-    };
-    loadRooms();
-    loadAdminUsers();
+    fetch("/api/admin/rooms")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.rooms)) setActiveRoomCount(data.rooms.length);
+      })
+      .catch(() => {});
+
     try {
-      const savedHidden = localStorage.getItem(HIDDEN_PRESETS_KEY);
-      if (savedHidden) {
-        const parsed = JSON.parse(savedHidden);
-        if (Array.isArray(parsed)) setHiddenPresetIds(parsed);
-      }
+      const ws = loadWheelState();
+      const activePrizes = ws.prizes.filter((p) => p.enabled && (!ws.settings.autoDisableWhenEmpty || p.stock > 0));
+      setWheelPrizeCount(activePrizes.length);
+      setWheelStockTotal(activePrizes.reduce((acc, p) => acc + Math.max(0, p.stock), 0));
     } catch {
       // Ignore
     }
-    const id = setInterval(loadRooms, 5000);
-    return () => clearInterval(id);
   }, []);
-
-  const visiblePresets = QUIZ_PRESETS.filter((p) => !hiddenPresetIds.includes(p.id));
-
-  const handleDeletePreset = (presetId: string, title: string) => {
-    if (!window.confirm(`Hapus template "${title}" dari daftar?`)) return;
-    const next = Array.from(new Set([...hiddenPresetIds, presetId]));
-    setHiddenPresetIds(next);
-    localStorage.setItem(HIDDEN_PRESETS_KEY, JSON.stringify(next));
-  };
-
-  const handleRestorePresets = () => {
-    setHiddenPresetIds([]);
-    localStorage.removeItem(HIDDEN_PRESETS_KEY);
-  };
-
-  const handleCreateAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAdminSaving(true);
-    setAdminMsg(null);
-    try {
-      const res = await fetch("/api/admin/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: newAdminUsername.trim().toLowerCase(),
-          displayName: newAdminName.trim(),
-          password: newAdminPassword,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAdminMsg({ type: "err", text: data.error || "Gagal membuat akun admin." });
-      } else {
-        setAdminMsg({ type: "ok", text: `Akun admin "${data.user.username}" berhasil dibuat.` });
-        setNewAdminUsername("");
-        setNewAdminName("");
-        setNewAdminPassword("");
-        await loadAdminUsers();
-      }
-    } catch {
-      setAdminMsg({ type: "err", text: "Koneksi terputus." });
-    } finally {
-      setAdminSaving(false);
-    }
-  };
-
-  const handleDeleteAdmin = async (targetUsername: string) => {
-    if (!window.confirm(`Hapus akun admin "${targetUsername}"?`)) return;
-    setAdminMsg(null);
-    try {
-      const res = await fetch(`/api/admin/users?username=${encodeURIComponent(targetUsername)}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAdminMsg({ type: "err", text: data.error || "Gagal menghapus akun." });
-      } else {
-        setAdminMsg({ type: "ok", text: `Akun admin "${targetUsername}" telah dihapus.` });
-        await loadAdminUsers();
-      }
-    } catch {
-      setAdminMsg({ type: "err", text: "Koneksi terputus." });
-    }
-  };
 
   const handleLogout = async () => {
     await fetch("/api/admin/auth/logout", { method: "POST" });
@@ -161,77 +56,20 @@ export default function AdminDashboardPage() {
     router.refresh();
   };
 
-  const handleQuickLaunch = async (presetId: string) => {
-    const preset = QUIZ_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    setLaunchingId(presetId);
-    setError(null);
-    try {
-      const payload = structuredClone(preset.pkg);
-      payload.settings.sessionDurationMin = Math.max(1, Math.min(120, sessionDurationMin || 10));
-      if (/^\d{6}$/.test(customPin.trim())) {
-        payload.settings.customPin = customPin.trim();
-      }
-      if (customCode.trim().length >= 3) {
-        payload.settings.accessCode = customCode.trim().toUpperCase();
-      }
-      const res = await fetch("/api/rooms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quiz: payload }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Gagal meluncurkan sesi.");
-        setLaunchingId(null);
-        return;
-      }
-      localStorage.setItem(`bps_quiz_host_${data.pin}`, data.hostToken);
-      router.push(`/host/${data.pin}`);
-    } catch {
-      setError("Koneksi terputus.");
-      setLaunchingId(null);
-    }
-  };
-
   return (
     <main className="min-h-screen relative flex flex-col">
       <DynamicLuxBackground theme="OBSIDIAN_GOLD" />
 
-      {/* Admin Navigation Bar */}
+      {/* Minimal Executive Top Bar */}
       <header className="w-full lux-glass sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-6 h-18 flex items-center justify-between gap-4">
-          <BrandMark organization="BPS QUIZ" subtitle="Admin Command Center" />
+          <BrandMark organization="BPS PORTAL" subtitle="Executive Admin Suite" />
 
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setShowAdminPanel((v) => !v);
-                setAdminMsg(null);
-                if (!showAdminPanel) loadAdminUsers();
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border transition cursor-pointer ${
-                showAdminPanel
-                  ? "border-[#D4AF37] bg-[#D4AF37]/15 text-[#F3DC94]"
-                  : "border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[#D4AF37]"
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>Kelola Admin ({adminUsers.length || 1})</span>
-            </button>
             <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-sm border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#F3DC94] text-xs font-mono-num">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{username}</span>
             </span>
-            <Link
-              href="/"
-              target="_blank"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs text-[var(--text-secondary)] hover:text-white border border-[var(--border-subtle)] transition"
-            >
-              <span>Dashboard Peserta</span>
-              <ExternalLink className="w-3 h-3" />
-            </Link>
             <button
               type="button"
               onClick={handleLogout}
@@ -244,397 +82,127 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      <section className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 space-y-10">
-        {/* Top Action Hero */}
+      {/* Centered 2-Card Interactive Launcher */}
+      <section className="relative z-10 flex-1 flex flex-col items-center justify-center max-w-5xl w-full mx-auto px-6 py-12">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="grid lg:grid-cols-12 gap-6 items-stretch"
+          transition={{ duration: 0.45 }}
+          className="text-center mb-10"
         >
-          <LuxCard variant="gold" corners className="lg:col-span-8 p-8 flex flex-col justify-between gap-6">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-[#D4AF37]/15 text-[#F3DC94] text-[10.5px] font-semibold uppercase tracking-[0.22em]">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Executive Session Orchestration</span>
-              </div>
-              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">
-                Kendali Penuh Sesi{" "}
-                <span className="font-editorial italic lux-gold-text">BPS QUIZ</span>
-              </h1>
-              <p className="text-sm text-[var(--text-secondary)] max-w-xl leading-relaxed">
-                Rancang kuis custom di Studio (Import Excel/CSV/JSON + Logo Instansi), terbitkan{" "}
-                <strong className="text-white">PIN + Kode Validator</strong> unik, dan pimpin hingga
-                2.000+ peserta secara realtime tanpa lag.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Link href="/studio">
-                <LuxButton className="px-6 py-3.5 text-xs uppercase tracking-[0.16em]">
-                  <Layers className="w-4 h-4" />
-                  <span>Buka Quiz Studio (Custom / Excel)</span>
-                </LuxButton>
-              </Link>
-            </div>
-          </LuxCard>
-
-          {/* Validator Code Customizer Card */}
-          <LuxCard className="lg:col-span-4 p-7 flex flex-col justify-between space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
-                <KeyRound className="w-4 h-4" />
-                <span>Kode Validator Cepat</span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                Opsional: Tentukan Kode Validator custom sebelum meluncurkan preset di bawah. Jika
-                dikosongkan, sistem menerbitkan kode acak aman (<span className="font-mono-num">BPS-XXXXXX</span>).
-              </p>
-            </div>
-            <div className="space-y-2.5">
-              <div>
-                <label className="block text-[10px] uppercase tracking-[0.18em] text-[var(--text-secondary)] mb-1">
-                  Custom PIN 6 Digit (Opsional)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={customPin}
-                  onChange={(e) => setCustomPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="Kosongkan = Auto 6 Digit"
-                  className="w-full lux-input px-3.5 py-2.5 font-mono-num text-sm tracking-[0.22em]"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] uppercase tracking-[0.18em] text-[var(--text-secondary)] mb-1">
-                  Kode Validator (Opsional)
-                </label>
-                <input
-                  type="text"
-                  maxLength={32}
-                  value={customCode}
-                  onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
-                  placeholder="Kosongkan = Auto (BPS-XXXXXX)"
-                  className="w-full lux-input px-3.5 py-2.5 font-mono-num text-sm tracking-[0.14em] uppercase"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] mb-1">
-                  Durasi Sesi Kuis (Menit)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={sessionDurationMin}
-                  onChange={(e) => setSessionDurationMin(Math.max(1, Math.min(120, Number(e.target.value) || 10)))}
-                  className="w-full lux-input px-3.5 py-2.5 font-mono-num text-sm font-bold"
-                />
-              </div>
-            </div>
-            <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Hanya peserta dengan Kode ini yang bisa masuk</span>
-            </div>
-          </LuxCard>
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-sm bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[10.5px] uppercase tracking-[0.26em] text-[#F3DC94] font-semibold mb-4">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Pilih Modul Aplikasi</span>
+          </div>
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight">
+            Admin <span className="lux-gold-text">Command Portal</span>
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-2.5 max-w-xl mx-auto">
+            Pilih aplikasi yang ingin Anda kelola dan tampilkan untuk acara hari ini.
+          </p>
         </motion.div>
 
-        {error && (
-          <div className="px-4 py-3 rounded-md bg-rose-500/10 border border-rose-500/35 text-rose-300 text-sm">
-            {error}
-          </div>
-        )}
+        <div className="grid md:grid-cols-2 gap-6 sm:gap-8 w-full">
+          {/* CARD 1: BPS QUIZ */}
+          <motion.div
+            initial={{ opacity: 0, x: -24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5, delay: 0.1 }}
+            whileHover={{ y: -8, scale: 1.015 }}
+            whileTap={{ scale: 0.99 }}
+          >
+            <Link href="/admin/quiz" className="block h-full group">
+              <div className="relative h-full rounded-xl p-8 sm:p-9 bg-gradient-to-br from-[#0F172A]/95 via-[#0A0F1D]/95 to-[#060912]/95 border border-[#D4AF37]/35 group-hover:border-[#F3DC94] transition-all duration-300 shadow-[0_24px_65px_rgba(0,0,0,0.6)] group-hover:shadow-[0_28px_80px_rgba(212,175,55,0.2)] overflow-hidden flex flex-col justify-between min-h-[340px]">
+                {/* Animated ambient shimmer */}
+                <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#D4AF37]/15 blur-3xl group-hover:bg-[#D4AF37]/25 group-hover:scale-125 transition-all duration-500" />
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#F3DC94]/80 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
 
-        {/* Admin Account Management Panel */}
-        {showAdminPanel && (
-          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
-            <LuxCard variant="gold" corners className="p-6 sm:p-7 space-y-6">
-              <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
                 <div>
-                  <span className="text-[10.5px] uppercase tracking-[0.24em] text-[#D4AF37] font-semibold">
-                    Admin Access Control
-                  </span>
-                  <h2 className="font-display text-xl font-bold mt-0.5">Manajemen Akun Admin</h2>
-                  <p className="text-xs text-[var(--text-secondary)] mt-1">
-                    Tambahkan akun panitia / host lain agar dapat login ke Portal Admin dengan kredensial masing-masing.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAdminPanel(false)}
-                  className="p-2 rounded-md border border-[var(--border-subtle)] hover:border-[#D4AF37] transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {adminMsg && (
-                <div
-                  className={`px-4 py-2.5 rounded-md text-xs border ${
-                    adminMsg.type === "ok"
-                      ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-300"
-                      : "bg-rose-500/10 border-rose-500/35 text-rose-300"
-                  }`}
-                >
-                  {adminMsg.text}
-                </div>
-              )}
-
-              <div className="grid lg:grid-cols-12 gap-6">
-                {/* Create New Admin Form */}
-                <form onSubmit={handleCreateAdmin} className="lg:col-span-5 space-y-3.5">
-                  <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#F3DC94]">
-                    Buat Akun Admin Baru
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                      Username (huruf kecil / angka) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={3}
-                      maxLength={32}
-                      value={newAdminUsername}
-                      onChange={(e) => setNewAdminUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.-]/g, ""))}
-                      placeholder="contoh: panitia_hr"
-                      className="w-full lux-input px-3.5 py-2.5 text-sm font-mono-num"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Nama Tampilan *</label>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={60}
-                      value={newAdminName}
-                      onChange={(e) => setNewAdminName(e.target.value)}
-                      placeholder="Contoh: Panitia HRD"
-                      className="w-full lux-input px-3.5 py-2.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                      Password (minimal 8 karakter) *
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      maxLength={128}
-                      value={newAdminPassword}
-                      onChange={(e) => setNewAdminPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full lux-input px-3.5 py-2.5 text-sm"
-                    />
-                  </div>
-                  <LuxButton
-                    type="submit"
-                    disabled={adminSaving}
-                    className="w-full py-2.5 text-xs uppercase tracking-[0.14em]"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>{adminSaving ? "Menyimpan..." : "Tambah Akun Admin"}</span>
-                  </LuxButton>
-                </form>
-
-                {/* Admin Users List */}
-                <div className="lg:col-span-7 space-y-3">
-                  <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--text-secondary)]">
-                    Daftar Akun Admin Terdaftar ({adminUsers.length})
-                  </div>
-                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                    {adminUsers.map((u) => {
-                      const isSuper = u.role === "SUPER_ADMIN";
-                      const isSelf = u.username.toLowerCase() === username.toLowerCase();
-                      return (
-                        <div
-                          key={u.username}
-                          className="flex items-center justify-between gap-3 px-4 py-3 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono-num font-bold text-white">{u.username}</span>
-                              <span
-                                className={`px-2 py-0.5 rounded-sm text-[10px] font-semibold uppercase ${
-                                  isSuper
-                                    ? "bg-[#D4AF37]/20 text-[#F3DC94] border border-[#D4AF37]/35"
-                                    : "bg-sky-500/15 text-sky-300 border border-sky-500/30"
-                                }`}
-                              >
-                                {isSuper ? "Super Admin" : "Admin"}
-                              </span>
-                              {isSelf && (
-                                <span className="text-[10px] text-emerald-400 font-semibold">(Anda)</span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
-                              {u.displayName} {!isSuper && `• Dibuat oleh ${u.createdBy}`}
-                            </div>
-                          </div>
-
-                          {!isSuper && !isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAdmin(u.username)}
-                              title="Hapus akun admin"
-                              className="p-2 rounded-sm text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </LuxCard>
-          </motion.div>
-        )}
-
-        {/* Active Live Rooms Panel */}
-        {activeRooms.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex items-end justify-between border-b border-[var(--border-subtle)] pb-3">
-              <div>
-                <span className="text-[10.5px] uppercase tracking-[0.24em] text-emerald-400 font-semibold inline-flex items-center gap-1.5">
-                  <Radio className="w-3.5 h-3.5 animate-pulse" />
-                  <span>Live Sessions</span>
-                </span>
-                <h2 className="font-display text-2xl font-bold mt-0.5">Ruangan Aktif Saat Ini</h2>
-              </div>
-              <span className="text-xs font-mono-num text-[var(--text-secondary)]">
-                {activeRooms.length} Aktif
-              </span>
-            </div>
-
-            <div className="grid md:grid-cols-2 gap-4">
-              {activeRooms.map((room) => (
-                <LuxCard key={room.pin} variant="gold" className="p-5 flex flex-col justify-between gap-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2 text-[11px] font-mono-num">
-                        <span className="px-2 py-0.5 rounded-sm bg-[#D4AF37]/15 text-[#F3DC94] font-bold">
-                          PIN {room.pin}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-sm border border-[#D4AF37]/30 text-[#F3DC94]">
-                          {room.accessCode}
-                        </span>
-                        <span className="text-[var(--text-secondary)]">{room.phase}</span>
-                      </div>
-                      <h3 className="font-display font-bold text-base mt-2">{room.title}</h3>
+                  <div className="flex items-center justify-between gap-3 mb-7">
+                    <div className="w-16 h-16 rounded-xl lux-gold-gradient flex items-center justify-center shadow-[0_10px_30px_rgba(212,175,55,0.35)] group-hover:rotate-6 transition-transform duration-300">
+                      <Trophy className="w-8 h-8 text-[#06080D]" />
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-emerald-500/10 text-emerald-400 font-mono-num text-xs font-bold shrink-0">
-                      <Users className="w-3.5 h-3.5" />
-                      {room.playerCount}
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-emerald-500/12 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono-num font-semibold">
+                      <Radio className="w-3 h-3 animate-pulse" />
+                      {activeRoomCount} Ruang Aktif
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Link href={`/host/${room.pin}`} className="flex-1">
-                      <LuxButton className="w-full py-2 text-xs uppercase tracking-[0.12em]">
-                        Buka Host Controller
-                      </LuxButton>
-                    </Link>
-                    <Link href={`/stage/${room.pin}?k=${encodeURIComponent(room.accessGrantKey)}`} target="_blank">
-                      <LuxButton variant="outline" className="py-2 px-3 text-xs">
-                        <Monitor className="w-3.5 h-3.5" />
-                        <span>Stage</span>
-                      </LuxButton>
-                    </Link>
+
+                  <div className="text-[10.5px] uppercase tracking-[0.26em] text-[#D4AF37] font-bold">
+                    Modul 01 • Realtime Assessment
                   </div>
-                </LuxCard>
-              ))}
-            </div>
-          </div>
-        )}
+                  <h2 className="font-display text-2xl sm:text-3xl font-extrabold mt-2 group-hover:text-[#F3DC94] transition-colors">
+                    BPS QUIZ
+                  </h2>
+                  <p className="text-sm text-[var(--text-secondary)] mt-3 leading-relaxed">
+                    Kelola kuis realtime hingga 2.000 peserta, klasemen saling salip live, timer sesi global,
+                    podium juara 1–3 dengan musik &amp; ekspor laporan Excel.
+                  </p>
+                </div>
 
-        {/* Preset Launchers */}
-        <div className="space-y-5">
-          <div className="flex items-end justify-between border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <span className="text-[10.5px] uppercase tracking-[0.24em] text-[#D4AF37] font-semibold">
-                Instant Deployment
-              </span>
-              <h2 className="font-display text-2xl font-bold mt-0.5">Paket Preset Siap Luncur</h2>
-            </div>
-            <div className="flex items-center gap-3">
-              {hiddenPresetIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleRestorePresets}
-                  className="text-xs text-[#F3DC94] hover:underline cursor-pointer"
-                >
-                  Pulihkan Template ({hiddenPresetIds.length})
-                </button>
-              )}
-              <span className="text-xs text-[var(--text-secondary)] font-mono-num">
-                {visiblePresets.length} Templates
-              </span>
-            </div>
-          </div>
+                <div className="mt-8 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono-num text-[var(--text-secondary)]">
+                    <Zap className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    Studio Soal • Host • Stage
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[#F3DC94] group-hover:translate-x-1 transition-transform">
+                    Masuk Quiz
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
+                </div>
+              </div>
+            </Link>
+          </motion.div>
 
-          {visiblePresets.length === 0 ? (
-            <LuxCard className="p-8 text-center space-y-2">
-              <p className="text-sm text-[var(--text-secondary)]">
-                Semua template preset telah dihapus. Gunakan <strong>Quiz Studio</strong> untuk membuat kuis custom.
-              </p>
-            </LuxCard>
-          ) : (
-            <div className="grid md:grid-cols-3 gap-5">
-              {visiblePresets.map((preset, idx) => (
-                <motion.div
-                  key={preset.id}
-                  initial={{ opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.08 }}
-                >
-                  <LuxCard className="p-6 h-full flex flex-col justify-between gap-6">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span className="px-2.5 py-1 rounded-sm text-[10.5px] uppercase tracking-[0.14em] font-semibold bg-[#D4AF37]/15 text-[#F3DC94] border border-[#D4AF37]/25">
-                          {preset.badge}
-                        </span>
-                        <span className="text-[11px] font-mono-num text-[var(--text-secondary)]">
-                          {preset.pkg.questions.length} Soal • {preset.pkg.settings.mode === "LIVE" ? "Live" : "Self-Paced"}
-                        </span>
-                      </div>
-                      <h3 className="font-display font-bold text-lg leading-snug">{preset.pkg.title}</h3>
-                      <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
-                        {preset.description}
-                      </p>
+          {/* CARD 2: SPINNING WHEEL UNDIAN HADIAH */}
+          <motion.div
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5, delay: 0.18 }}
+            whileHover={{ y: -8, scale: 1.015 }}
+            whileTap={{ scale: 0.99 }}
+          >
+            <Link href="/admin/wheel" className="block h-full group">
+              <div className="relative h-full rounded-xl p-8 sm:p-9 bg-gradient-to-br from-[#0F1C2E]/95 via-[#0A111F]/95 to-[#060912]/95 border border-emerald-400/35 group-hover:border-emerald-300 transition-all duration-300 shadow-[0_24px_65px_rgba(0,0,0,0.6)] group-hover:shadow-[0_28px_80px_rgba(16,185,129,0.2)] overflow-hidden flex flex-col justify-between min-h-[340px]">
+                {/* Animated ambient shimmer */}
+                <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl group-hover:bg-emerald-400/25 group-hover:scale-125 transition-all duration-500" />
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-300/80 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
+
+                <div>
+                  <div className="flex items-center justify-between gap-3 mb-7">
+                    <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-emerald-300 via-emerald-500 to-teal-700 flex items-center justify-center shadow-[0_10px_30px_rgba(16,185,129,0.35)] group-hover:rotate-180 transition-transform duration-700">
+                      <Gift className="w-8 h-8 text-[#04100D]" />
                     </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-[#D4AF37]/12 border border-[#D4AF37]/35 text-[#F3DC94] text-[11px] font-mono-num font-semibold">
+                      {wheelPrizeCount} Hadiah • {wheelStockTotal} Stok
+                    </span>
+                  </div>
 
-                    <div className="flex items-center gap-2">
-                      <LuxButton
-                        type="button"
-                        disabled={launchingId !== null}
-                        onClick={() => handleQuickLaunch(preset.id)}
-                        className="flex-1 py-2.5 px-4 text-xs uppercase tracking-[0.12em]"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        <span>{launchingId === preset.id ? "Menyiapkan..." : "Luncurkan"}</span>
-                      </LuxButton>
-                      <Link href={`/studio?preset=${preset.id}`}>
-                        <LuxButton variant="outline" className="py-2.5 px-3.5 text-xs">
-                          Edit
-                        </LuxButton>
-                      </Link>
-                      <button
-                        type="button"
-                        title="Hapus template"
-                        onClick={() => handleDeletePreset(preset.id, preset.pkg.title)}
-                        className="p-2.5 rounded-md border border-rose-500/35 text-rose-400 hover:bg-rose-500/15 transition cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </LuxCard>
-                </motion.div>
-              ))}
-            </div>
-          )}
+                  <div className="text-[10.5px] uppercase tracking-[0.26em] text-emerald-300 font-bold">
+                    Modul 02 • Interactive Prize Draw
+                  </div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-extrabold mt-2 group-hover:text-emerald-300 transition-colors">
+                    SPINNING WHEEL
+                  </h2>
+                  <p className="text-sm text-[var(--text-secondary)] mt-3 leading-relaxed">
+                    Roda undian hadiah High-DPI dengan kontrol stok &amp; bobot probabilitas, efek suara klik
+                    segmen, confetti, mode proyektor layar penuh &amp; ekspor riwayat pemenang.
+                  </p>
+                </div>
+
+                <div className="mt-8 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono-num text-[var(--text-secondary)]">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+                    Fullscreen • Audio • Excel
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.16em] text-emerald-300 group-hover:translate-x-1 transition-transform">
+                    Masuk Undian
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
+                </div>
+              </div>
+            </Link>
+          </motion.div>
         </div>
       </section>
     </main>

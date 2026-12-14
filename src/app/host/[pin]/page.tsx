@@ -212,7 +212,7 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
         <LuxCard variant="gold" corners className="p-8 max-w-md w-full text-center space-y-4">
           <h1 className="font-display text-2xl font-bold">Akses Host Diperlukan</h1>
           <p className="text-sm text-[var(--text-secondary)]">{error}</p>
-          <Link href="/admin" className="inline-block">
+          <Link href="/admin/quiz" className="inline-block">
             <LuxButton className="px-6 py-3 text-xs uppercase tracking-[0.14em]">Kembali ke Portal Admin</LuxButton>
           </Link>
         </LuxCard>
@@ -254,7 +254,7 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
         <div className="max-w-7xl mx-auto px-5 h-18 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <Link
-              href="/admin"
+              href="/admin/quiz"
               className="p-2 rounded-md border border-[var(--border-subtle)] hover:border-[#D4AF37] transition"
             >
               <ArrowLeft className="w-4 h-4" />
