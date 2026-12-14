@@ -22,8 +22,8 @@ export default function AdminPortalHubPage() {
   const router = useRouter();
   const [username, setUsername] = useState<string>("admin");
   const [activeRoomCount, setActiveRoomCount] = useState<number>(0);
-  const [wheelPrizeCount, setWheelPrizeCount] = useState<number>(6);
-  const [wheelStockTotal, setWheelStockTotal] = useState<number>(29);
+  const [wheelTotalCount, setWheelTotalCount] = useState<number>(8);
+  const [wheelActiveCount, setWheelActiveCount] = useState<number>(8);
 
   useEffect(() => {
     fetch("/api/admin/auth/me")
@@ -42,9 +42,11 @@ export default function AdminPortalHubPage() {
 
     try {
       const ws = loadWheelState();
-      const activePrizes = ws.prizes.filter((p) => p.enabled && (!ws.settings.autoDisableWhenEmpty || p.stock > 0));
-      setWheelPrizeCount(activePrizes.length);
-      setWheelStockTotal(activePrizes.reduce((acc, p) => acc + Math.max(0, p.stock), 0));
+      const activeParts = ws.participants.filter(
+        (p) => p.enabled && (!ws.settings.autoRemoveWinner || p.tickets > 0)
+      );
+      setWheelTotalCount(ws.participants.length);
+      setWheelActiveCount(activeParts.length);
     } catch {
       // Ignore
     }
@@ -174,19 +176,19 @@ export default function AdminPortalHubPage() {
                       <Gift className="w-8 h-8 text-[#04100D]" />
                     </div>
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm bg-[#D4AF37]/12 border border-[#D4AF37]/35 text-[#F3DC94] text-[11px] font-mono-num font-semibold">
-                      {wheelPrizeCount} Hadiah • {wheelStockTotal} Stok
+                      {wheelTotalCount} Peserta • {wheelActiveCount} Aktif
                     </span>
                   </div>
 
                   <div className="text-[10.5px] uppercase tracking-[0.26em] text-emerald-300 font-bold">
-                    Modul 02 • Interactive Prize Draw
+                    Modul 02 • Interactive Lucky Draw
                   </div>
                   <h2 className="font-display text-2xl sm:text-3xl font-extrabold mt-2 group-hover:text-emerald-300 transition-colors">
                     SPINNING WHEEL
                   </h2>
                   <p className="text-sm text-[var(--text-secondary)] mt-3 leading-relaxed">
-                    Roda undian hadiah High-DPI dengan kontrol stok &amp; bobot probabilitas, efek suara klik
-                    segmen, confetti, mode proyektor layar penuh &amp; ekspor riwayat pemenang.
+                    Roda undian peserta High-DPI dengan copas massal &amp; import Excel, sortir A–Z, efek
+                    suara klik segmen, confetti, mode proyektor layar penuh &amp; ekspor riwayat pemenang.
                   </p>
                 </div>
 

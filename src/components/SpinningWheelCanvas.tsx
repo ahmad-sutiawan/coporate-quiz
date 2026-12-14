@@ -18,7 +18,7 @@ interface SpinningWheelCanvasProps {
   segments: WheelSegment[];
   spinDurationSec: number;
   soundEnabled: boolean;
-  showStockOnWheel: boolean;
+  showTicketsOnWheel: boolean;
   isSpinning: boolean;
   onSpinStart: () => void;
   onSpinComplete: (winnerSegment: WheelSegment) => void;
@@ -28,6 +28,7 @@ interface SpinningWheelCanvasProps {
 /**
  * Custom Corporate Lux High-DPI Canvas Spinning Wheel:
  * - Crisp DPR-scaled rendering for 4K projectors & Retina displays
+ * - Scales smoothly from 2 participants up to 200+ participants
  * - Realistic quartic-quintic ease-out physics (fast start -> smooth dramatic deceleration)
  * - Real-time segment crossing detection triggering Web Audio mechanical peg clicks
  *   and physical pointer needle deflection
@@ -38,7 +39,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
       segments,
       spinDurationSec,
       soundEnabled,
-      showStockOnWheel,
+      showTicketsOnWheel,
       isSpinning,
       onSpinStart,
       onSpinComplete,
@@ -51,6 +52,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
     const pointerKickRef = useRef<number>(0);
     const rafRef = useRef<number | null>(null);
     const lastSegIdxRef = useRef<number>(-1);
+    const lastTickTimeRef = useRef<number>(0);
     const [activeLabel, setActiveLabel] = useState<string>("");
 
     const drawWheel = useCallback(
@@ -72,7 +74,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.clearRect(0, 0, displaySize, displaySize);
 
         const cx = displaySize / 2;
-        const cy = displaySize / 2 + 12; // Room at top for golden pointer crown
+        const cy = displaySize / 2 + 12;
         const outerRadius = displaySize / 2 - 28;
         const wheelRadius = outerRadius - 14;
 
@@ -87,7 +89,12 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.fill();
 
         // 2. Outer metallic obsidian + gold bezel
-        const bezelGrad = ctx.createLinearGradient(cx - outerRadius, cy - outerRadius, cx + outerRadius, cy + outerRadius);
+        const bezelGrad = ctx.createLinearGradient(
+          cx - outerRadius,
+          cy - outerRadius,
+          cx + outerRadius,
+          cy + outerRadius
+        );
         bezelGrad.addColorStop(0, "#F3DC94");
         bezelGrad.addColorStop(0.28, "#C9A136");
         bezelGrad.addColorStop(0.5, "#6E5316");
@@ -112,7 +119,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // 3. Draw Segments (rotated clockwise by `rot`)
+        // 3. Draw Participant Segments
         if (segments.length === 0) {
           ctx.beginPath();
           ctx.arc(cx, cy, wheelRadius, 0, TWO_PI);
@@ -122,9 +129,11 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
           ctx.font = "600 16px system-ui, -apple-system, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText("Tidak ada hadiah aktif", cx, cy);
+          ctx.fillText("Tidak ada peserta aktif", cx, cy);
         } else {
           const hit = getSegmentAtRotation(segments, rot);
+          const isCrowded = segments.length > 40;
+          const isUltraCrowded = segments.length > 90;
 
           segments.forEach((seg, idx) => {
             const a0 = seg.startAngle + rot;
@@ -132,82 +141,87 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
             const mid = (a0 + a1) / 2;
             const isHighlighted = hit?.index === idx;
 
-            // Segment slice
             ctx.beginPath();
             ctx.moveTo(cx, cy);
             ctx.arc(cx, cy, wheelRadius, a0, a1);
             ctx.closePath();
 
-            // Subtle depth radial gradient per slice
-            const sliceGrad = ctx.createRadialGradient(cx, cy, wheelRadius * 0.18, cx, cy, wheelRadius);
-            sliceGrad.addColorStop(0, seg.prize.color);
-            sliceGrad.addColorStop(0.72, seg.prize.color);
-            sliceGrad.addColorStop(1, "#090D16");
-            ctx.fillStyle = sliceGrad;
+            if (isCrowded) {
+              ctx.fillStyle = seg.participant.color;
+            } else {
+              const sliceGrad = ctx.createRadialGradient(cx, cy, wheelRadius * 0.18, cx, cy, wheelRadius);
+              sliceGrad.addColorStop(0, seg.participant.color);
+              sliceGrad.addColorStop(0.75, seg.participant.color);
+              sliceGrad.addColorStop(1, "#090D16");
+              ctx.fillStyle = sliceGrad;
+            }
             ctx.fill();
 
-            // Slight luminous overlay on the currently pointed slice
             if (isHighlighted) {
-              ctx.fillStyle = "rgba(255, 245, 200, 0.14)";
+              ctx.fillStyle = "rgba(255, 245, 200, 0.2)";
               ctx.fill();
             }
 
-            // Crisp gold divider line
-            ctx.strokeStyle = "rgba(243, 220, 148, 0.45)";
-            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = isCrowded ? "rgba(243, 220, 148, 0.25)" : "rgba(243, 220, 148, 0.45)";
+            ctx.lineWidth = isCrowded ? 0.8 : 1.5;
             ctx.stroke();
 
-            // Segment text label along radius
-            ctx.save();
-            ctx.translate(cx, cy);
-            ctx.rotate(mid);
+            // Draw participant name along radius (auto-scales smoothly for large lists)
+            const arcHeightAtMid = seg.sweepAngle * wheelRadius * 0.68;
+            if (!isUltraCrowded || arcHeightAtMid >= 7) {
+              ctx.save();
+              ctx.translate(cx, cy);
+              ctx.rotate(mid);
 
-            const arcHeightAtMid = seg.sweepAngle * wheelRadius * 0.64;
-            const fontSize = Math.max(10.5, Math.min(16, arcHeightAtMid * 0.42, displaySize * 0.029));
-            ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-            ctx.textAlign = "right";
-            ctx.textBaseline = "middle";
+              const fontSize = Math.max(
+                isCrowded ? 7.5 : 10,
+                Math.min(15.5, arcHeightAtMid * 0.46, displaySize * 0.028)
+              );
+              ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+              ctx.textAlign = "right";
+              ctx.textBaseline = "middle";
 
-            // Truncate label gracefully to fit radius
-            const maxTextWidth = wheelRadius * 0.64;
-            let label = seg.prize.name;
-            while (label.length > 4 && ctx.measureText(label).width > maxTextWidth) {
-              label = label.slice(0, -1);
+              const maxTextWidth = wheelRadius * 0.66;
+              let label = seg.participant.name;
+              while (label.length > 3 && ctx.measureText(label).width > maxTextWidth) {
+                label = label.slice(0, -1);
+              }
+              if (label !== seg.participant.name) {
+                label = label.trimEnd() + "…";
+              }
+
+              ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+              ctx.shadowBlur = isCrowded ? 2 : 5;
+              ctx.shadowOffsetX = 0;
+              ctx.shadowOffsetY = 1;
+              ctx.fillStyle = "#FFFFFF";
+              const showSub = showTicketsOnWheel && !isCrowded && arcHeightAtMid > 28;
+              ctx.fillText(label, wheelRadius - 18, showSub ? -6 : 0);
+
+              if (showSub) {
+                ctx.font = `600 ${Math.max(9, fontSize * 0.64)}px ui-monospace, monospace`;
+                ctx.fillStyle = "rgba(243, 220, 148, 0.92)";
+                ctx.fillText(`Kupon: ${seg.participant.tickets}`, wheelRadius - 18, fontSize * 0.66);
+              }
+
+              ctx.restore();
             }
-            if (label !== seg.prize.name) {
-              label = label.trimEnd() + "…";
-            }
-
-            // Text shadow for maximum contrast
-            ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
-            ctx.shadowBlur = 5;
-            ctx.shadowOffsetX = 0;
-            ctx.shadowOffsetY = 1;
-            ctx.fillStyle = "#FFFFFF";
-            ctx.fillText(label, wheelRadius - 20, showStockOnWheel && arcHeightAtMid > 28 ? -6 : 0);
-
-            // Optional subtle stock subtitle
-            if (showStockOnWheel && arcHeightAtMid > 28) {
-              ctx.font = `600 ${Math.max(9, fontSize * 0.66)}px ui-monospace, monospace`;
-              ctx.fillStyle = "rgba(243, 220, 148, 0.92)";
-              ctx.fillText(`Stok: ${seg.prize.stock}`, wheelRadius - 20, fontSize * 0.66);
-            }
-
-            ctx.restore();
           });
 
-          // 4. Metallic gold divider pins around outer rim
-          segments.forEach((seg) => {
+          // 4. Metallic gold divider pins around outer rim (cap density at 48 pins for clean visuals)
+          const pinStep = Math.max(1, Math.ceil(segments.length / 48));
+          segments.forEach((seg, idx) => {
+            if (idx % pinStep !== 0) return;
             const pinAngle = seg.startAngle + rot;
             const px = cx + Math.cos(pinAngle) * (wheelRadius + 5.5);
             const py = cy + Math.sin(pinAngle) * (wheelRadius + 5.5);
 
             ctx.beginPath();
-            ctx.arc(px, py, 3.6, 0, TWO_PI);
+            ctx.arc(px, py, isCrowded ? 2.6 : 3.6, 0, TWO_PI);
             ctx.fillStyle = "#F7E6AD";
             ctx.fill();
             ctx.strokeStyle = "#5A4110";
-            ctx.lineWidth = 1;
+            ctx.lineWidth = 0.9;
             ctx.stroke();
           });
         }
@@ -222,7 +236,6 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.arc(cx, cy, hubR + 12, 0, TWO_PI);
         ctx.fill();
 
-        // Outer gold hub ring
         const hubGold = ctx.createLinearGradient(cx - hubR, cy - hubR, cx + hubR, cy + hubR);
         hubGold.addColorStop(0, "#FFF0B8");
         hubGold.addColorStop(0.45, "#D4AF37");
@@ -232,7 +245,6 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.fillStyle = hubGold;
         ctx.fill();
 
-        // Inner obsidian hub core
         ctx.beginPath();
         ctx.arc(cx, cy, hubR - 5, 0, TWO_PI);
         ctx.fillStyle = "#0B101B";
@@ -249,21 +261,19 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         const pivotX = cx;
         const pivotY = cy - outerRadius - 6;
         ctx.translate(pivotX, pivotY);
-        ctx.rotate(-pointerKick * 0.32); // Slight counterclockwise kick when peg passes clockwise
+        ctx.rotate(-pointerKick * 0.32);
 
-        // Pointer shadow
         ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 4;
 
-        // Diamond-crest golden arrow
         const pGrad = ctx.createLinearGradient(-16, 0, 16, 40);
         pGrad.addColorStop(0, "#FFF3C4");
         pGrad.addColorStop(0.5, "#D4AF37");
         pGrad.addColorStop(1, "#8A6619");
 
         ctx.beginPath();
-        ctx.moveTo(0, 40); // Sharp tip pointing straight down onto wheel
+        ctx.moveTo(0, 40);
         ctx.lineTo(-15, 6);
         ctx.arc(0, 4, 15, Math.PI, 0, false);
         ctx.closePath();
@@ -273,7 +283,6 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Center jewel dot on pointer
         ctx.shadowBlur = 0;
         ctx.beginPath();
         ctx.arc(0, 7, 4.5, 0, TWO_PI);
@@ -286,18 +295,16 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.restore();
         ctx.restore();
       },
-      [segments, size, showStockOnWheel, isSpinning]
+      [segments, size, showTicketsOnWheel, isSpinning]
     );
 
-    // Redraw whenever segments or display options change while idle
     useEffect(() => {
       drawWheel(rotationRef.current, 0);
       const hit = getSegmentAtRotation(segments, rotationRef.current);
-      setActiveLabel(hit?.segment.prize.name ?? "");
+      setActiveLabel(hit?.segment.participant.name ?? "");
       lastSegIdxRef.current = hit?.index ?? -1;
     }, [drawWheel, segments]);
 
-    // Clean up animation on unmount
     useEffect(() => {
       return () => {
         if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -307,7 +314,6 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
     const spin = useCallback(() => {
       if (isSpinning || segments.length === 0) return;
 
-      // Unlock Web Audio inside user gesture
       if (soundEnabled) {
         soundEngine.unlock().catch(() => {});
       }
@@ -324,24 +330,21 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         const elapsed = now - startTime;
         const t = Math.min(1, elapsed / durationMs);
 
-        // Smooth quartic-quintic ease-out: rapid launch, dramatic suspenseful slow-down
         const eased = 1 - Math.pow(1 - t, 4.2);
         const currentRot = startRotation + totalDelta * eased;
         rotationRef.current = currentRot;
 
-        // Instantaneous normalized angular velocity (1 at start -> 0 at finish)
         const speedRatio = Math.pow(1 - t, 3.2);
-
-        // Decay pointer deflection smoothly
         pointerKickRef.current *= 0.8;
 
-        // Detect segment boundary crossing under top pointer
         const hit = getSegmentAtRotation(segments, currentRot);
         if (hit && hit.index !== lastSegIdxRef.current) {
           lastSegIdxRef.current = hit.index;
-          setActiveLabel(hit.segment.prize.name);
+          setActiveLabel(hit.segment.participant.name);
           pointerKickRef.current = Math.min(1, 0.45 + speedRatio * 0.55);
-          if (soundEnabled) {
+          // Throttle audio click to max ~28 clicks/sec for ultra-dense participant wheels
+          if (soundEnabled && now - lastTickTimeRef.current >= 35) {
+            lastTickTimeRef.current = now;
             soundEngine.wheelTick(speedRatio);
           }
         }
@@ -351,11 +354,10 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         if (t < 1) {
           rafRef.current = requestAnimationFrame(animate);
         } else {
-          // Final crisp settle at exact targetRotation
           rotationRef.current = targetRotation;
           pointerKickRef.current = 0;
           drawWheel(targetRotation, 0);
-          setActiveLabel(winnerSegment.prize.name);
+          setActiveLabel(winnerSegment.participant.name);
           rafRef.current = null;
           onSpinComplete(winnerSegment);
         }
@@ -384,9 +386,9 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         </div>
 
         {/* Live pointer ticker badge beneath wheel */}
-        <div className="mt-3 min-h-[34px] flex items-center justify-center">
+        <div className="mt-3 min-h-[36px] flex items-center justify-center">
           {activeLabel && (
-            <div className="px-4 py-1.5 rounded-sm bg-[#0D1322]/90 border border-[#D4AF37]/35 text-xs font-mono-num tracking-wide text-[#F3DC94] shadow-lg">
+            <div className="px-4 py-1.5 rounded-sm bg-[#0D1322]/90 border border-[#D4AF37]/35 text-xs sm:text-sm font-semibold tracking-wide text-[#F3DC94] shadow-lg max-w-[85vw] truncate">
               {isSpinning ? "⚡ " : "🎯 "}
               {activeLabel}
             </div>
@@ -397,5 +399,4 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
   }
 );
 
-// Re-export POINTER_ANGLE for convenience if needed
 export { POINTER_ANGLE };

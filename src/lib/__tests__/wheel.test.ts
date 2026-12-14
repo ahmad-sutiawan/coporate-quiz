@@ -1,47 +1,87 @@
 import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
 import {
   TWO_PI,
-  WheelPrize,
+  WheelParticipant,
   computeWheelSegments,
-  createDefaultPrizes,
-  getEligiblePrizes,
+  createDefaultParticipants,
+  getEligibleParticipants,
   getSegmentAtRotation,
+  parseBulkParticipants,
+  parseParticipantsFromExcelBuffer,
   pickWeightedSpinTarget,
 } from "@/lib/wheel";
 
-describe("Spinning Wheel Engine", () => {
-  it("filters out disabled and zero-stock prizes when autoDisableWhenEmpty is enabled", () => {
-    const prizes: WheelPrize[] = [
-      { id: "1", name: "Grand", color: "#C89D28", stock: 1, initialStock: 1, weight: 1, enabled: true },
-      { id: "2", name: "Empty", color: "#1A3A6E", stock: 0, initialStock: 2, weight: 2, enabled: true },
-      { id: "3", name: "Disabled", color: "#0F6B54", stock: 5, initialStock: 5, weight: 3, enabled: false },
+describe("Spinning Wheel Participant Engine", () => {
+  it("filters out disabled and zero-ticket participants when autoRemoveWinner is enabled", () => {
+    const list: WheelParticipant[] = [
+      { id: "1", name: "Ahmad", department: "IT", color: "#C89D28", tickets: 1, initialTickets: 1, weight: 1, enabled: true },
+      { id: "2", name: "Budi", department: "Ops", color: "#1A3A6E", tickets: 0, initialTickets: 1, weight: 1, enabled: true },
+      { id: "3", name: "Citra", department: "HR", color: "#0F6B54", tickets: 2, initialTickets: 2, weight: 1, enabled: false },
     ];
 
-    expect(getEligiblePrizes(prizes, true).map((p) => p.id)).toEqual(["1"]);
-    expect(getEligiblePrizes(prizes, false).map((p) => p.id)).toEqual(["1", "2"]);
+    expect(getEligibleParticipants(list, true).map((p) => p.id)).toEqual(["1"]);
+    expect(getEligibleParticipants(list, false).map((p) => p.id)).toEqual(["1", "2"]);
   });
 
-  it("computes proportional segments summing exactly to 2π in both weight and stock modes", () => {
-    const prizes: WheelPrize[] = [
-      { id: "a", name: "A", color: "#111", stock: 1, initialStock: 1, weight: 1, enabled: true },
-      { id: "b", name: "B", color: "#222", stock: 9, initialStock: 9, weight: 3, enabled: true },
+  it("computes proportional segments summing exactly to 2π in weight and tickets modes", () => {
+    const list: WheelParticipant[] = [
+      { id: "a", name: "A", department: "", color: "#111", tickets: 1, initialTickets: 1, weight: 1, enabled: true },
+      { id: "b", name: "B", department: "", color: "#222", tickets: 9, initialTickets: 9, weight: 3, enabled: true },
     ];
 
-    const byWeight = computeWheelSegments(prizes, "weight");
+    const byWeight = computeWheelSegments(list, "weight");
     expect(byWeight).toHaveLength(2);
     expect(byWeight[0].probability).toBeCloseTo(0.25, 6);
     expect(byWeight[1].probability).toBeCloseTo(0.75, 6);
     expect(byWeight[1].endAngle).toBeCloseTo(TWO_PI, 8);
 
-    const byStock = computeWheelSegments(prizes, "stock");
-    expect(byStock[0].probability).toBeCloseTo(0.1, 6);
-    expect(byStock[1].probability).toBeCloseTo(0.9, 6);
-    expect(byStock[1].endAngle).toBeCloseTo(TWO_PI, 8);
+    const byTickets = computeWheelSegments(list, "tickets");
+    expect(byTickets[0].probability).toBeCloseTo(0.1, 6);
+    expect(byTickets[1].probability).toBeCloseTo(0.9, 6);
+    expect(byTickets[1].endAngle).toBeCloseTo(TWO_PI, 8);
   });
 
-  it("always lands the 12 o'clock pointer strictly inside the chosen winning segment across 200 consecutive spins", () => {
-    const prizes = createDefaultPrizes();
-    const segments = computeWheelSegments(prizes, "weight");
+  it("parses bulk copy-pasted participants (plain lines, numbered, comma, and Excel tab-separated)", () => {
+    const raw = [
+      "Nama Peserta\tDepartment",
+      "1. Ahmad Sutiawan\tDepartemen IT",
+      "2) Budi Santoso, Operasional",
+      "- Citra Lestari | Finance",
+      "Dewi Anggraini",
+    ].join("\n");
+
+    const parsed = parseBulkParticipants(raw);
+    expect(parsed).toHaveLength(4);
+    expect(parsed[0]).toMatchObject({ name: "Ahmad Sutiawan", department: "Departemen IT" });
+    expect(parsed[1]).toMatchObject({ name: "Budi Santoso", department: "Operasional" });
+    expect(parsed[2]).toMatchObject({ name: "Citra Lestari", department: "Finance" });
+    expect(parsed[3]).toMatchObject({ name: "Dewi Anggraini", department: "" });
+  });
+
+  it("imports participants cleanly from an Excel (.xlsx) workbook buffer", () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet([
+      { "Nama Peserta": "Faisal", Department: "Supply Chain", Kupon: 2, Bobot: 1.5 },
+      { "Nama Peserta": "Gita", Department: "Legal", Kupon: 1, Bobot: 1 },
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "Peserta");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const imported = parseParticipantsFromExcelBuffer(out);
+    expect(imported).toHaveLength(2);
+    expect(imported[0]).toMatchObject({
+      name: "Faisal",
+      department: "Supply Chain",
+      tickets: 2,
+      weight: 1.5,
+    });
+    expect(imported[1]).toMatchObject({ name: "Gita", department: "Legal", tickets: 1, weight: 1 });
+  });
+
+  it("always lands the 12 o'clock pointer strictly inside the chosen winning participant across 200 consecutive spins", () => {
+    const list = createDefaultParticipants();
+    const segments = computeWheelSegments(list, "weight");
 
     let rotation = 0;
     let seed = 42;
@@ -60,7 +100,7 @@ describe("Spinning Wheel Engine", () => {
       const landed = getSegmentAtRotation(segments, targetRotation);
       expect(landed).not.toBeNull();
       expect(landed?.index).toBe(winnerIndex);
-      expect(landed?.segment.prize.id).toBe(winnerSegment.prize.id);
+      expect(landed?.segment.participant.id).toBe(winnerSegment.participant.id);
       rotation = targetRotation;
     }
   });
