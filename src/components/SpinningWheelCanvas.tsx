@@ -376,7 +376,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
       <div className="relative flex flex-col items-center justify-center select-none">
         <div
           className="relative cursor-pointer group"
-          style={{ width: size, height: size, maxWidth: "92vw", maxHeight: "92vw" }}
+          style={{ width: size, height: size, maxWidth: "min(92vw, 72vh)", maxHeight: "min(92vw, 72vh)" }}
           onClick={() => {
             if (!isSpinning && segments.length > 0) spin();
           }}
@@ -390,9 +390,9 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         </div>
 
         {/* Live pointer ticker badge beneath wheel */}
-        <div className="mt-3 min-h-[36px] flex items-center justify-center">
+        <div className="mt-2.5 min-h-[38px] flex items-center justify-center">
           {activeLabel && (
-            <div className="px-4 py-1.5 rounded-sm bg-[#0D1322]/90 border border-[#D4AF37]/35 text-xs sm:text-sm font-semibold tracking-wide text-[#F3DC94] shadow-lg max-w-[85vw] truncate">
+            <div className="px-5 py-1.5 rounded-sm bg-[#0D1322]/90 border border-[#D4AF37]/40 text-sm sm:text-base font-bold tracking-wide text-[#F3DC94] shadow-lg max-w-[85vw] truncate">
               {isSpinning ? "⚡ " : "🎯 "}
               {activeLabel}
             </div>

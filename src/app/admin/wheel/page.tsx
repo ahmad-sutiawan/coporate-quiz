@@ -588,28 +588,28 @@ export default function SpinningWheelPage() {
 
       {/* Main Content */}
       <div
-        className={`relative z-10 flex-1 w-full mx-auto px-4 sm:px-6 py-6 ${
-          presentationMode ? "max-w-5xl flex flex-col items-center justify-center" : "max-w-7xl"
+        className={`relative z-10 flex-1 w-full mx-auto px-4 sm:px-6 py-4 ${
+          presentationMode ? "max-w-6xl flex flex-col items-center justify-center" : "max-w-[1520px]"
         }`}
       >
         <div
-          className={`grid gap-8 items-start ${
+          className={`grid gap-6 items-start ${
             presentationMode ? "grid-cols-1 w-full" : "lg:grid-cols-12"
           }`}
         >
           {/* LEFT / CENTER: WHEEL STAGE */}
           <section
             className={`flex flex-col items-center justify-center ${
-              presentationMode ? "w-full py-2" : "lg:col-span-7"
+              presentationMode ? "w-full py-1" : "lg:col-span-8"
             }`}
           >
-            <div className="text-center mb-4">
+            <div className="text-center mb-2">
               <div className="inline-flex items-center gap-2 text-[10.5px] uppercase tracking-[0.26em] text-[#D4AF37] font-semibold">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Executive Lucky Draw</span>
               </div>
               <h1
-                className={`font-display font-extrabold tracking-tight mt-1 ${
+                className={`font-display font-extrabold tracking-tight mt-0.5 ${
                   presentationMode ? "text-3xl sm:text-5xl" : "text-2xl sm:text-3xl"
                 }`}
               >
@@ -626,11 +626,11 @@ export default function SpinningWheelPage() {
               isSpinning={isSpinning}
               onSpinStart={handleSpinStart}
               onSpinComplete={handleSpinComplete}
-              size={presentationMode ? 580 : 490}
+              size={presentationMode ? 680 : 610}
             />
 
-            {/* Primary Spin CTA & Quick Stats */}
-            <div className="mt-5 flex flex-col items-center gap-3 w-full max-w-md">
+            {/* Primary Spin CTA */}
+            <div className="mt-4 flex flex-col items-center w-full max-w-md">
               <LuxButton
                 variant="gold"
                 disabled={isSpinning || segments.length === 0}
@@ -643,104 +643,86 @@ export default function SpinningWheelPage() {
                     ? "TIDAK ADA PESERTA AKTIF"
                     : "PUTAR UNDIAN SEKARANG"}
               </LuxButton>
-
-              <div className="flex flex-wrap items-center justify-center gap-3.5 text-[11px] font-mono-num text-[var(--text-secondary)]">
-                <span>
-                  Total Peserta: <strong className="text-white">{state.participants.length}</strong>
-                </span>
-                <span>•</span>
-                <span>
-                  Aktif di Roda: <strong className="text-emerald-400">{segments.length}</strong>
-                </span>
-                <span>•</span>
-                <span>
-                  Pemenang: <strong className="text-[#F3DC94]">{state.history.length}</strong>
-                </span>
-                <span className="hidden sm:inline">•</span>
-                <span className="hidden sm:inline text-[var(--text-muted)]">
-                  Tekan <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white">Space</kbd>
-                </span>
-              </div>
             </div>
           </section>
 
-          {/* RIGHT: PARTICIPANTS, SETTINGS & WINNER HISTORY PANEL */}
+          {/* RIGHT: COMPACT PARTICIPANTS, SETTINGS & WINNER HISTORY PANEL */}
           {!presentationMode && (
-            <aside className="lg:col-span-5 space-y-4">
-              <LuxCard variant="default" corners className="p-5">
+            <aside className="lg:col-span-4 space-y-3">
+              <LuxCard variant="default" corners className="p-3.5">
                 {/* Panel Tabs */}
-                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] mb-4">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] mb-3">
                   <button
                     type="button"
                     onClick={() => setActiveTab("participants")}
-                    className={`flex items-center justify-center gap-1.5 py-2 rounded-sm text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-sm text-[11px] font-semibold transition-colors ${
                       activeTab === "participants"
                         ? "bg-[#D4AF37]/20 text-[#F3DC94] border border-[#D4AF37]/40"
                         : "text-[var(--text-secondary)] hover:text-white"
                     }`}
                   >
-                    <Users className="w-3.5 h-3.5" />
+                    <Users className="w-3 h-3" />
                     <span>Peserta ({state.participants.length})</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab("settings")}
-                    className={`flex items-center justify-center gap-1.5 py-2 rounded-sm text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-sm text-[11px] font-semibold transition-colors ${
                       activeTab === "settings"
                         ? "bg-[#D4AF37]/20 text-[#F3DC94] border border-[#D4AF37]/40"
                         : "text-[var(--text-secondary)] hover:text-white"
                     }`}
                   >
-                    <Settings2 className="w-3.5 h-3.5" />
+                    <Settings2 className="w-3 h-3" />
                     <span>Aturan</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab("history")}
-                    className={`flex items-center justify-center gap-1.5 py-2 rounded-sm text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-sm text-[11px] font-semibold transition-colors ${
                       activeTab === "history"
                         ? "bg-[#D4AF37]/20 text-[#F3DC94] border border-[#D4AF37]/40"
                         : "text-[var(--text-secondary)] hover:text-white"
                     }`}
                   >
-                    <History className="w-3.5 h-3.5" />
+                    <History className="w-3 h-3" />
                     <span>Riwayat ({state.history.length})</span>
                   </button>
                 </div>
 
                 {/* TAB 1: PARTICIPANTS (COPAS MASSAL + IMPORT EXCEL + SINGLE + FILTER/SORT A-Z) */}
                 {activeTab === "participants" && (
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     {/* Live Participant Total Stats Strip */}
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="p-2.5 rounded-md bg-[var(--bg-canvas)]/80 border border-[var(--border-subtle)] text-center">
-                        <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
-                          Total Peserta
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <div className="p-2 rounded-md bg-[var(--bg-canvas)]/80 border border-[var(--border-subtle)] text-center">
+                        <div className="text-[9px] uppercase tracking-wider text-[var(--text-secondary)]">
+                          Total
                         </div>
-                        <div className="font-mono-num text-lg font-extrabold text-white mt-0.5">
+                        <div className="font-mono-num text-base font-extrabold text-white">
                           {state.participants.length}
                         </div>
                       </div>
-                      <div className="p-2.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-center">
-                        <div className="text-[10px] uppercase tracking-wider text-emerald-300">
-                          Aktif di Roda
+                      <div className="p-2 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-center">
+                        <div className="text-[9px] uppercase tracking-wider text-emerald-300">
+                          Aktif
                         </div>
-                        <div className="font-mono-num text-lg font-extrabold text-emerald-400 mt-0.5">
+                        <div className="font-mono-num text-base font-extrabold text-emerald-400">
                           {eligibleParticipants.length}
                         </div>
                       </div>
-                      <div className="p-2.5 rounded-md bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-center">
-                        <div className="text-[10px] uppercase tracking-wider text-[#F3DC94]">
-                          Nonaktif/Menang
+                      <div className="p-2 rounded-md bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-center">
+                        <div className="text-[9px] uppercase tracking-wider text-[#F3DC94]">
+                          Menang
                         </div>
-                        <div className="font-mono-num text-lg font-extrabold text-[#F3DC94] mt-0.5">
+                        <div className="font-mono-num text-base font-extrabold text-[#F3DC94]">
                           {inactiveCount}
                         </div>
                       </div>
                     </div>
 
                     {/* Input Mode Selector: Copas Massal | Import Excel | Tambah Satuan */}
-                    <div className="p-3.5 rounded-md bg-[var(--bg-canvas)]/75 border border-[var(--border-subtle)] space-y-3">
+                    <div className="p-2.5 rounded-md bg-[var(--bg-canvas)]/75 border border-[var(--border-subtle)] space-y-2.5">
                       <div className="grid grid-cols-3 gap-1 p-1 rounded-sm bg-[#060912] border border-[var(--border-subtle)]">
                         <button
                           type="button"
@@ -801,7 +783,7 @@ export default function SpinningWheelPage() {
                             )}
                           </div>
                           <textarea
-                            rows={4}
+                            rows={3}
                             value={bulkText}
                             onChange={(e) => setBulkText(e.target.value)}
                             placeholder={"Contoh:\nAhmad Sutiawan, Dept. IT\nBudi Santoso, Operasional\nCitra Lestari"}
