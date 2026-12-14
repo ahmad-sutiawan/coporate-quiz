@@ -69,7 +69,7 @@ export const LUX_WHEEL_COLORS = [
 export const DEFAULT_WHEEL_SETTINGS: WheelSettings = {
   autoRemoveWinner: true,
   probabilityMode: "weight",
-  spinDurationSec: 11,
+  spinDurationSec: 14,
   soundEnabled: true,
   showTicketsOnWheel: false,
 };
@@ -238,7 +238,8 @@ export function pickWeightedSpinTarget(
   const desiredMod = normalizeAngle(POINTER_ANGLE - targetLocalAngle);
   const currentMod = normalizeAngle(currentRotation);
   const deltaMod = normalizeAngle(desiredMod - currentMod);
-  const fullSpins = 10 + Math.floor(randomFn() * 5); // 10..14 full rotations for long dramatic spin
+  // 4x more spins (32..51 full rotations) with random variation every spin so rhythm is never constant
+  const fullSpins = 32 + Math.floor(randomFn() * 20);
 
   const targetRotation = currentRotation + fullSpins * TWO_PI + deltaMod;
 
@@ -519,9 +520,9 @@ export function loadWheelState(): WheelPersistedState {
       settings: {
         ...DEFAULT_WHEEL_SETTINGS,
         ...(parsed.settings ?? {}),
-        // Smoothly upgrade old 6.5s default to new 11s dramatic slow-motion default
+        // Smoothly upgrade old defaults (6.5s / 11s) to new 14s dramatic slow-motion default
         spinDurationSec:
-          parsed.settings?.spinDurationSec === 6.5
+          parsed.settings?.spinDurationSec === 6.5 || parsed.settings?.spinDurationSec === 11
             ? DEFAULT_WHEEL_SETTINGS.spinDurationSec
             : (parsed.settings?.spinDurationSec ?? DEFAULT_WHEEL_SETTINGS.spinDurationSec),
       },

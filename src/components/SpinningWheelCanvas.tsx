@@ -321,7 +321,10 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
       const startRotation = rotationRef.current;
       const { winnerSegment, targetRotation } = pickWeightedSpinTarget(segments, startRotation);
       const totalDelta = targetRotation - startRotation;
-      const durationMs = Math.max(5000, Math.min(22000, spinDurationSec * 1000));
+      // Add natural per-spin random duration & easing variance so no two spins feel constant
+      const durationJitter = 0.92 + Math.random() * 0.24; // 92%..116% of configured duration
+      const durationMs = Math.max(7000, Math.min(28000, spinDurationSec * 1000 * durationJitter));
+      const easePower = 4.15 + Math.random() * 0.7; // 4.15..4.85: long slow-motion crawl passing many names
       const startTime = performance.now();
 
       onSpinStart();
@@ -330,13 +333,13 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         const elapsed = now - startTime;
         const t = Math.min(1, elapsed / durationMs);
 
-        // Quintic ease-out (power 5.2): blazing launch, then a long suspenseful slow-motion crawl to a stop
-        const eased = 1 - Math.pow(1 - t, 5.2);
+        // Dramatic slow-motion deceleration passing many names before final stop
+        const eased = 1 - Math.pow(1 - t, easePower);
         const currentRot = startRotation + totalDelta * eased;
         rotationRef.current = currentRot;
 
-        const speedRatio = Math.pow(1 - t, 4.2);
-        pointerKickRef.current *= 0.84;
+        const speedRatio = Math.pow(1 - t, easePower - 1);
+        pointerKickRef.current *= 0.85;
 
         const hit = getSegmentAtRotation(segments, currentRot);
         if (hit && hit.index !== lastSegIdxRef.current) {

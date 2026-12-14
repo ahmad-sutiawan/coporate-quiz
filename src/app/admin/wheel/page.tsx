@@ -1346,8 +1346,8 @@ export default function SpinningWheelPage() {
                       </div>
                       <input
                         type="range"
-                        min={6}
-                        max={20}
+                        min={8}
+                        max={25}
                         step={0.5}
                         value={state.settings.spinDurationSec}
                         onChange={(e) =>
