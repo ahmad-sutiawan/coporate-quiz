@@ -42,35 +42,28 @@ export function LuxCard({
       ref={ref}
       onMouseMove={handleMove}
       onMouseLeave={() => setPos((p) => ({ ...p, active: false }))}
-      className={`relative rounded-md overflow-hidden ${
+      className={`relative rounded-xl overflow-hidden ${
         variant === "gold" ? "lux-card-gold" : "lux-card"
       } ${className}`}
       {...rest}
     >
-      {/* Top metallic hairline accent */}
+      {/* Subtle top hairline accent for focal cards */}
       {variant === "gold" && (
-        <div className="absolute top-0 inset-x-0 h-[1.5px] lux-gold-gradient opacity-90 pointer-events-none" />
+        <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-[#C8A24A]/70 to-transparent pointer-events-none" />
       )}
 
-      {/* Cursor spotlight sheen */}
+      {/* Whisper-subtle cursor sheen */}
       {spotlight && pos.active && (
         <div
           className="pointer-events-none absolute inset-0 transition-opacity duration-300"
           style={{
-            background: `radial-gradient(420px circle at ${pos.x}% ${pos.y}%, rgba(212, 175, 55, 0.09), transparent 60%)`,
+            background: `radial-gradient(380px circle at ${pos.x}% ${pos.y}%, rgba(200, 162, 74, 0.045), transparent 65%)`,
           }}
         />
       )}
 
-      {/* Architectural precision corner ticks */}
-      {corners && (
-        <>
-          <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-[1.5px] border-l-[1.5px] border-[#D4AF37]/70" />
-          <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-[1.5px] border-r-[1.5px] border-[#D4AF37]/70" />
-          <span className="pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-[1.5px] border-l-[1.5px] border-[#D4AF37]/70" />
-          <span className="pointer-events-none absolute bottom-0 right-0 w-3 h-3 border-b-[1.5px] border-r-[1.5px] border-[#D4AF37]/70" />
-        </>
-      )}
+      {/* Keep corners prop supported without sci-fi L-bracket clutter */}
+      {corners ? null : null}
 
       <div className="relative z-10">{children}</div>
     </motion.div>
@@ -90,19 +83,19 @@ export function LuxButton({
 }: LuxButtonProps) {
   const styles =
     variant === "gold"
-      ? "lux-gold-gradient lux-sheen text-[#06080D] font-display font-bold shadow-[0_10px_30px_-10px_rgba(212,175,55,0.45)]"
+      ? "lux-gold-gradient text-[#0B0F17] font-display font-semibold shadow-[0_6px_20px_-6px_rgba(200,162,74,0.35)] hover:brightness-105"
       : variant === "danger"
-        ? "border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 font-semibold"
+        ? "border border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 font-medium"
         : variant === "ghost"
-          ? "bg-white/[0.06] hover:bg-white/[0.12] text-[var(--text-primary)] font-semibold"
-          : "border border-[var(--border-hairline)] hover:border-[#D4AF37] bg-white/[0.02] hover:bg-[#D4AF37]/[0.07] text-[var(--text-primary)] font-semibold";
+          ? "bg-white/[0.06] hover:bg-white/[0.11] text-[var(--text-primary)] font-medium"
+          : "border border-[var(--border-hairline)] hover:border-[#C8A24A]/70 bg-white/[0.02] hover:bg-white/[0.05] text-[var(--text-primary)] font-medium";
 
   return (
     <motion.button
       whileHover={{ y: -1 }}
-      whileTap={{ scale: 0.985 }}
-      transition={{ type: "spring", stiffness: 420, damping: 28 }}
-      className={`relative overflow-hidden rounded-md inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${styles} ${className}`}
+      whileTap={{ scale: 0.99 }}
+      transition={{ duration: 0.16 }}
+      className={`relative overflow-hidden rounded-lg inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${styles} ${className}`}
       {...rest}
     >
       {children}

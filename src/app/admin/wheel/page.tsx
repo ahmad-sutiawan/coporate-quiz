@@ -520,24 +520,24 @@ export default function SpinningWheelPage() {
   };
 
   return (
-    <main className="font-java-enterprise min-h-screen flex flex-col bg-[#EEF2F7] text-[#0F172A]">
-      {/* Enterprise Deep Navy Top Bar with Crisp Gold Bottom Accent */}
-      <header className="sticky top-0 z-30 bg-[#1E2D45] text-white border-b-[3px] border-[#C99A2E] shadow-sm">
-        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+    <main className="font-java-enterprise min-h-screen flex flex-col bg-[#F6F6F4] text-[#111318]">
+      {/* Sleek Modern Charcoal Top Bar */}
+      <header className="sticky top-0 z-30 bg-[#111318]/95 backdrop-blur-md text-white border-b border-white/10">
+        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {!presentationMode && (
               <Link
                 href="/admin"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-slate-100 transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Portal Admin</span>
               </Link>
             )}
             <BrandMark size="sm" />
-            <div className="hidden md:flex items-center gap-2 pl-2 border-l border-white/15 min-w-0">
-              <span className="text-xs font-semibold text-slate-200 truncate">
-                BPS Lucky Wheel — Undian Peserta Resmi
+            <div className="hidden md:flex items-center gap-2 pl-3 border-l border-white/12 min-w-0">
+              <span className="text-xs font-medium text-neutral-300 truncate">
+                Lucky Wheel — Undian Peserta
               </span>
             </div>
           </div>
@@ -552,10 +552,10 @@ export default function SpinningWheelPage() {
                   settings: { ...prev.settings, soundEnabled: !prev.settings.soundEnabled },
                 }))
               }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                 state.settings.soundEnabled
-                  ? "bg-[#1E7E45]/25 border-[#34D399]/40 text-emerald-200"
-                  : "bg-white/10 border-white/15 text-slate-300"
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : "bg-white/8 text-neutral-400"
               }`}
               title="Aktifkan/Matikan Efek Suara"
             >
@@ -573,10 +573,10 @@ export default function SpinningWheelPage() {
             <button
               type="button"
               onClick={() => setPresentationMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                 presentationMode
-                  ? "bg-[#C99A2E] border-[#E8C86B] text-[#0F172A] font-semibold"
-                  : "bg-white/10 hover:bg-white/15 border-white/15 text-slate-100"
+                  ? "bg-[#C8A24A] text-[#111318] font-semibold"
+                  : "bg-white/8 hover:bg-white/14 text-neutral-200"
               }`}
               title="Sembunyikan panel pengaturan untuk tampilan proyektor/TV"
             >
@@ -590,7 +590,7 @@ export default function SpinningWheelPage() {
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-slate-100 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
               title="Layar Penuh (Fullscreen)"
             >
               {isFullscreen ? (
@@ -606,29 +606,26 @@ export default function SpinningWheelPage() {
         </div>
       </header>
 
-      {/* Main Enterprise Workspace */}
+      {/* Main Modern Editorial Workspace */}
       <div
-        className={`flex-1 w-full mx-auto px-4 sm:px-6 py-4 ${
+        className={`flex-1 w-full mx-auto px-4 sm:px-6 py-5 ${
           presentationMode ? "max-w-6xl flex flex-col items-center justify-center" : "max-w-[1520px]"
         }`}
       >
         <div
-          className={`grid gap-5 items-start ${
+          className={`grid gap-6 items-start ${
             presentationMode ? "grid-cols-1 w-full" : "lg:grid-cols-12"
           }`}
         >
-          {/* LEFT / CENTER: ENTERPRISE WHEEL STAGE CARD */}
+          {/* LEFT / CENTER: SCULPTURAL WHEEL STAGE */}
           <section
-            className={`bg-white border border-[#CBD5E1] border-t-[3px] border-t-[#1E2D45] rounded-sm shadow-[0_1px_4px_rgba(15,23,42,0.06)] px-5 py-5 flex flex-col items-center justify-center ${
-              presentationMode ? "w-full py-6" : "lg:col-span-8"
+            className={`bg-white border border-[#E6E8EC] rounded-2xl shadow-[0_8px_32px_rgba(17,19,24,0.04)] px-6 py-6 flex flex-col items-center justify-center ${
+              presentationMode ? "w-full py-8" : "lg:col-span-8"
             }`}
           >
             <div className="w-full flex flex-col items-center text-center mb-2">
-              <span className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-[#1D6FA5]">
-                Executive Lucky Draw System
-              </span>
               <h1
-                className={`font-display font-extrabold tracking-tight text-[#0F172A] mt-0.5 ${
+                className={`font-display font-bold tracking-tight text-[#111318] ${
                   presentationMode ? "text-3xl sm:text-4xl" : "text-xl sm:text-2xl"
                 }`}
               >
@@ -649,35 +646,35 @@ export default function SpinningWheelPage() {
             />
 
             {/* Primary Spin CTA */}
-            <div className="mt-4 flex flex-col items-center w-full max-w-md">
+            <div className="mt-5 flex flex-col items-center w-full max-w-sm">
               <button
                 type="button"
                 disabled={isSpinning || segments.length === 0}
                 onClick={() => wheelRef.current?.spin()}
-                className="w-full py-3.5 px-6 rounded-sm bg-[#1E2D45] hover:bg-[#162235] disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base uppercase tracking-[0.18em] border-b-[3px] border-[#C99A2E] shadow-md transition-all active:translate-y-px cursor-pointer"
+                className="w-full py-3.5 px-6 rounded-xl bg-[#111318] hover:bg-[#1F242D] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-sm sm:text-base tracking-wide shadow-[0_10px_28px_rgba(17,19,24,0.18)] transition-all active:scale-[0.99] cursor-pointer"
               >
                 {isSpinning
-                  ? "MENGUNDI PEMENANG..."
+                  ? "Mengundi Pemenang..."
                   : segments.length === 0
-                    ? "TIDAK ADA PESERTA AKTIF"
-                    : "PUTAR UNDIAN SEKARANG"}
+                    ? "Tidak Ada Peserta Aktif"
+                    : "Putar Undian Sekarang"}
               </button>
             </div>
           </section>
 
-          {/* RIGHT: COMPACT ENTERPRISE SIDE PANEL */}
+          {/* RIGHT: MODERN COMPACT SIDE PANEL */}
           {!presentationMode && (
-            <aside className="lg:col-span-4 space-y-3">
-              <div className="bg-white border border-[#CBD5E1] border-t-[3px] border-t-[#1D6FA5] rounded-sm shadow-[0_1px_4px_rgba(15,23,42,0.06)] overflow-hidden">
-                {/* Enterprise Bottom-Bordered Navigation Tabs (matching capture) */}
-                <div className="grid grid-cols-3 border-b border-[#D8E0EA] bg-[#F8FAFC]">
+            <aside className="lg:col-span-4 space-y-4">
+              <div className="bg-white border border-[#E6E8EC] rounded-2xl shadow-[0_8px_32px_rgba(17,19,24,0.04)] p-4">
+                {/* Modern Segmented Pill Tabs */}
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F2F3F5] mb-4">
                   <button
                     type="button"
                     onClick={() => setActiveTab("participants")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-semibold border-b-2 transition-colors cursor-pointer ${
+                    className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11.5px] font-semibold transition-all cursor-pointer ${
                       activeTab === "participants"
-                        ? "border-[#1D6FA5] bg-white text-[#1D6FA5]"
-                        : "border-transparent text-[#475569] hover:text-[#0F172A] hover:bg-slate-100/60"
+                        ? "bg-white text-[#111318] shadow-xs"
+                        : "text-[#64748B] hover:text-[#111318]"
                     }`}
                   >
                     <Users className="w-3.5 h-3.5" />
@@ -686,10 +683,10 @@ export default function SpinningWheelPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("settings")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-semibold border-b-2 transition-colors cursor-pointer ${
+                    className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11.5px] font-semibold transition-all cursor-pointer ${
                       activeTab === "settings"
-                        ? "border-[#1D6FA5] bg-white text-[#1D6FA5]"
-                        : "border-transparent text-[#475569] hover:text-[#0F172A] hover:bg-slate-100/60"
+                        ? "bg-white text-[#111318] shadow-xs"
+                        : "text-[#64748B] hover:text-[#111318]"
                     }`}
                   >
                     <Settings2 className="w-3.5 h-3.5" />
@@ -698,10 +695,10 @@ export default function SpinningWheelPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("history")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-semibold border-b-2 transition-colors cursor-pointer ${
+                    className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11.5px] font-semibold transition-all cursor-pointer ${
                       activeTab === "history"
-                        ? "border-[#1D6FA5] bg-white text-[#1D6FA5]"
-                        : "border-transparent text-[#475569] hover:text-[#0F172A] hover:bg-slate-100/60"
+                        ? "bg-white text-[#111318] shadow-xs"
+                        : "text-[#64748B] hover:text-[#111318]"
                     }`}
                   >
                     <History className="w-3.5 h-3.5" />
@@ -709,43 +706,34 @@ export default function SpinningWheelPage() {
                   </button>
                 </div>
 
-                <div className="p-3.5">
+                <div>
                   {/* TAB 1: PARTICIPANTS */}
                   {activeTab === "participants" && (
-                    <div className="space-y-3">
-                      {/* 3 Enterprise KPI Stat Tiles (matching PR/GR/PI cards in capture) */}
+                    <div className="space-y-3.5">
+                      {/* Clean Minimal Stat Tiles */}
                       <div className="grid grid-cols-3 gap-2">
-                        <div className="p-2.5 rounded-sm bg-white border border-[#D8E0EA] border-t-2 border-t-[#1E2D45]">
-                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
-                            Total
-                          </div>
-                          <div className="font-mono-num text-lg font-extrabold text-[#1D6FA5] mt-0.5">
+                        <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
+                          <div className="text-[10px] font-medium text-[#6B7280]">Total</div>
+                          <div className="font-mono-num text-lg font-bold text-[#111318] mt-0.5">
                             {state.participants.length}
                           </div>
-                          <div className="h-[2.5px] w-full bg-[#1D6FA5] mt-1.5 rounded-full" />
                         </div>
-                        <div className="p-2.5 rounded-sm bg-white border border-[#D8E0EA] border-t-2 border-t-[#1E7E45]">
-                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
-                            Aktif
-                          </div>
-                          <div className="font-mono-num text-lg font-extrabold text-[#1E7E45] mt-0.5">
+                        <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
+                          <div className="text-[10px] font-medium text-[#6B7280]">Aktif</div>
+                          <div className="font-mono-num text-lg font-bold text-emerald-700 mt-0.5">
                             {eligibleParticipants.length}
                           </div>
-                          <div className="h-[2.5px] w-full bg-[#1E7E45] mt-1.5 rounded-full" />
                         </div>
-                        <div className="p-2.5 rounded-sm bg-white border border-[#D8E0EA] border-t-2 border-t-[#C9701B]">
-                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
-                            Menang
-                          </div>
-                          <div className="font-mono-num text-lg font-extrabold text-[#C9701B] mt-0.5">
+                        <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
+                          <div className="text-[10px] font-medium text-[#6B7280]">Menang</div>
+                          <div className="font-mono-num text-lg font-bold text-amber-700 mt-0.5">
                             {inactiveCount}
                           </div>
-                          <div className="h-[2.5px] w-full bg-[#C9701B] mt-1.5 rounded-full" />
                         </div>
                       </div>
 
                       {/* Input Mode Box */}
-                      <div className="p-2.5 rounded-sm bg-[#F8FAFC] border border-[#D8E0EA] space-y-2.5">
+                      <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0] space-y-2.5">
                         <div className="grid grid-cols-3 gap-1 p-0.5 rounded-sm bg-[#E2E8F0]/70">
                           <button
                             type="button"
@@ -1474,29 +1462,29 @@ export default function SpinningWheelPage() {
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/70 backdrop-blur-xs"
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 18 }}
+              initial={{ scale: 0.92, opacity: 0, y: 18 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.94, opacity: 0 }}
+              exit={{ scale: 0.95, opacity: 0 }}
               transition={{ type: "spring", stiffness: 280, damping: 24 }}
-              className="w-full max-w-lg bg-white border border-[#CBD5E1] rounded-sm shadow-2xl overflow-hidden"
+              className="w-full max-w-lg bg-white border border-[#E6E8EC] rounded-2xl shadow-2xl overflow-hidden"
             >
-              {/* Deep Navy Modal Banner + Gold Bar */}
-              <div className="bg-[#1E2D45] px-6 py-4 flex items-center justify-between border-b-[3px] border-[#C99A2E]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-sm bg-[#C99A2E] flex items-center justify-center">
-                    <Trophy className="w-4 h-4 text-[#0F172A]" />
+              {/* Clean Modern Charcoal Header */}
+              <div className="bg-[#111318] px-6 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#C8A24A] flex items-center justify-center">
+                    <Trophy className="w-4 h-4 text-[#111318]" />
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#E8C86B]">
-                      Selamat • Pemenang Terpilih
+                    <div className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#E5CB84]">
+                      Pemenang Terpilih
                     </div>
-                    <div className="text-xs font-semibold text-slate-200">{state.eventTitle}</div>
+                    <div className="text-xs font-medium text-neutral-300">{state.eventTitle}</div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => commitWinnerDecision("continue", false)}
-                  className="p-1.5 rounded text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 cursor-pointer"
                   title="Tutup & Lanjut"
                 >
                   <X className="w-4 h-4" />
@@ -1504,37 +1492,37 @@ export default function SpinningWheelPage() {
               </div>
 
               <div className="p-7 text-center">
-                <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#0F172A] leading-tight">
+                <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#111318] leading-tight">
                   {pendingWinner.participant.name}
                 </h2>
-                <div className="w-24 h-1 bg-[#C99A2E] mx-auto mt-3 rounded-full" />
+                <div className="w-16 h-[3px] bg-[#C8A24A] mx-auto mt-3.5 rounded-full" />
 
                 {/* 3 Metadata Variables: ID, Bagian, PT */}
                 {(pendingWinner.participant.employeeId ||
                   pendingWinner.participant.department ||
                   pendingWinner.participant.company) && (
                   <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
-                    <div className="px-3 py-3 rounded-sm bg-[#F8FAFC] border border-[#D8E0EA] border-t-2 border-t-[#1D6FA5]">
-                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                    <div className="px-3 py-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                         ID
                       </div>
-                      <div className="font-mono-num text-sm font-bold text-[#0F172A] mt-1 truncate">
+                      <div className="font-mono-num text-sm font-semibold text-[#111318] mt-1 truncate">
                         {pendingWinner.participant.employeeId || "-"}
                       </div>
                     </div>
-                    <div className="px-3 py-3 rounded-sm bg-[#F8FAFC] border border-[#D8E0EA] border-t-2 border-t-[#C99A2E]">
-                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                    <div className="px-3 py-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                         Bagian
                       </div>
-                      <div className="text-sm font-bold text-[#0F172A] mt-1 truncate">
+                      <div className="text-sm font-semibold text-[#111318] mt-1 truncate">
                         {pendingWinner.participant.department || "-"}
                       </div>
                     </div>
-                    <div className="px-3 py-3 rounded-sm bg-[#F8FAFC] border border-[#D8E0EA] border-t-2 border-t-[#1E7E45]">
-                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                    <div className="px-3 py-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                         PT
                       </div>
-                      <div className="text-sm font-bold text-[#1E7E45] mt-1 truncate">
+                      <div className="text-sm font-semibold text-emerald-700 mt-1 truncate">
                         {pendingWinner.participant.company || "-"}
                       </div>
                     </div>
@@ -1546,7 +1534,7 @@ export default function SpinningWheelPage() {
                   <button
                     type="button"
                     onClick={() => commitWinnerDecision("continue", false)}
-                    className="w-full py-3 px-4 rounded-sm bg-[#1E2D45] hover:bg-[#162235] text-white text-xs font-bold uppercase tracking-[0.14em] border-b-2 border-[#C99A2E] transition cursor-pointer"
+                    className="w-full py-3 px-4 rounded-xl bg-[#111318] hover:bg-[#1F242D] text-white text-xs font-semibold tracking-wide transition cursor-pointer"
                   >
                     Tutup &amp; Lanjut
                   </button>
@@ -1556,7 +1544,7 @@ export default function SpinningWheelPage() {
                       setAutoCaptureProof(true);
                       setConfirmRemoveModal(true);
                     }}
-                    className="w-full py-3 px-4 rounded-sm bg-rose-50 hover:bg-rose-100 border border-rose-300 text-[#B8242E] text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    className="w-full py-3 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold tracking-wide inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Peserta Ini
@@ -1582,19 +1570,19 @@ export default function SpinningWheelPage() {
               initial={{ scale: 0.92, opacity: 0, y: 14 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.94, opacity: 0 }}
-              className="w-full max-w-md bg-white border border-[#CBD5E1] border-t-[3px] border-t-[#B8242E] rounded-sm shadow-2xl p-6 space-y-5"
+              className="w-full max-w-md bg-white border border-[#E6E8EC] rounded-2xl shadow-2xl p-6 space-y-5"
             >
               <div className="flex items-start gap-3.5">
-                <div className="w-10 h-10 rounded-sm bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5 text-[#B8242E]" />
+                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="font-display text-base font-extrabold text-[#0F172A]">
+                  <h3 className="font-display text-base font-bold text-[#111318]">
                     Konfirmasi Hapus Peserta
                   </h3>
-                  <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                  <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
                     Karyawan{" "}
-                    <strong className="text-[#0F172A]">{pendingWinner.participant.name}</strong>
+                    <strong className="text-[#111318]">{pendingWinner.participant.name}</strong>
                     {pendingWinner.participant.employeeId
                       ? ` (${pendingWinner.participant.employeeId})`
                       : ""}{" "}
@@ -1605,19 +1593,19 @@ export default function SpinningWheelPage() {
               </div>
 
               {/* Proof Capture Download Toggle */}
-              <label className="flex items-start gap-3 p-3.5 rounded-sm bg-[#F0F6FC] border border-[#BFD8EE] cursor-pointer">
+              <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autoCaptureProof}
                   onChange={(e) => setAutoCaptureProof(e.target.checked)}
-                  className="mt-0.5 accent-[#1D6FA5] w-4 h-4 shrink-0"
+                  className="mt-0.5 accent-[#111318] w-4 h-4 shrink-0"
                 />
                 <div className="text-xs">
-                  <div className="font-bold text-[#1E2D45] flex items-center gap-1.5">
-                    <Camera className="w-3.5 h-3.5 text-[#1D6FA5]" />
+                  <div className="font-semibold text-[#111318] flex items-center gap-1.5">
+                    <Camera className="w-3.5 h-3.5 text-[#C8A24A]" />
                     <span>Unduh Bukti Capture Pemenang (.PNG)</span>
                   </div>
-                  <div className="text-[11px] text-[#475569] mt-0.5">
+                  <div className="text-[11px] text-[#6B7280] mt-0.5">
                     Otomatis menyimpan sertifikat gambar bukti pemenang (Nama, ID, Bagian, PT &amp;
                     waktu undian) ke perangkat Anda.
                   </div>
@@ -1629,7 +1617,7 @@ export default function SpinningWheelPage() {
                   type="button"
                   disabled={capturingProof}
                   onClick={() => setConfirmRemoveModal(false)}
-                  className="w-full py-2.5 px-4 rounded-sm bg-white hover:bg-slate-50 border border-[#CBD5E1] text-[#334155] text-xs font-semibold uppercase tracking-wider transition cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-neutral-50 border border-[#E5E7EB] text-[#374151] text-xs font-semibold transition cursor-pointer"
                 >
                   Batal
                 </button>
@@ -1637,7 +1625,7 @@ export default function SpinningWheelPage() {
                   type="button"
                   disabled={capturingProof}
                   onClick={() => commitWinnerDecision("remove", autoCaptureProof)}
-                  className="w-full py-2.5 px-4 rounded-sm bg-[#1E2D45] hover:bg-[#162235] disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider border-b-2 border-[#C99A2E] transition cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#111318] hover:bg-[#1F242D] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {capturingProof
                     ? "Mengunduh..."

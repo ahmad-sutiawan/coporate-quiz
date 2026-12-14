@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --font-inter: "Inter", system-ui, -apple-system, sans-serif;
-  --font-jakarta: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-  --font-cormorant: "Cormorant Garamond", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --bg-canvas: #06080d;
-  --bg-surface: #0c1018;
-  --bg-elevated: #121826;
-  --text-primary: #f5f5f2;
-  --text-secondary: #8c96aa;
-  --border-hairline: rgba(212, 175, 55, 0.16);
+  --font-inter: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-jakarta: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-cormorant: "IBM Plex Sans", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg-canvas: #0b0f17;
+  --bg-surface: #111622;
+  --bg-elevated: #171e2d;
+  --text-primary: #f4f5f7;
+  --text-secondary: #8e98ab;
+  --border-hairline: rgba(255, 255, 255, 0.1);
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --accent-gold: #d4af37;
-  --accent-gold-bright: #f3dc94;
-  --accent-gold-deep: #9c791e;
+  --accent-gold: #c8a24a;
+  --accent-gold-bright: #e5cb84;
+  --accent-gold-deep: #967527;
   --accent-sapphire: #38bdf8;
   --status-success: #10b981;
   --status-danger: #ef4444;
@@ -69,29 +69,32 @@ textarea {
 }
 
 .font-display {
-  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-jakarta);
+  letter-spacing: -0.02em;
 }
 
 .font-editorial {
-  font-family: var(--font-cormorant), Georgia, serif;
+  font-family: var(--font-jakarta);
+  letter-spacing: -0.015em;
 }
 
 .font-mono-num {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Classic Java Swing / AWT Dialog & SansSerif Enterprise Typography */
+/* Unified Modern Corporate Typography for Wheel Editorial Surface */
 .font-java-enterprise {
-  font-family: "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .font-java-enterprise .font-display {
-  font-family: "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -0.025em;
 }
 
 .font-java-enterprise .font-mono-num {
-  font-family: Consolas, "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
 }
 

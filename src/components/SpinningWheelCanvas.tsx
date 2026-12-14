@@ -115,7 +115,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
           ctx.fillStyle = "#F8FAFC";
           ctx.fill();
           ctx.fillStyle = "#64748B";
-          ctx.font = '600 16px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif';
+          ctx.font = '600 16px "IBM Plex Sans", -apple-system, sans-serif';
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText("Tidak ada peserta aktif", cx, cy);
@@ -158,7 +158,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
                 isCrowded ? 7.5 : 10,
                 Math.min(15.5, arcHeightAtMid * 0.46, displaySize * 0.028)
               );
-              ctx.font = `700 ${fontSize}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
+              ctx.font = `600 ${fontSize}px "IBM Plex Sans", -apple-system, sans-serif`;
               ctx.textAlign = "right";
               ctx.textBaseline = "middle";
 
@@ -180,7 +180,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
               ctx.fillText(label, wheelRadius - 18, showSub ? -6 : 0);
 
               if (showSub) {
-                ctx.font = `600 ${Math.max(9, fontSize * 0.64)}px Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
+                ctx.font = `500 ${Math.max(9, fontSize * 0.64)}px "IBM Plex Mono", ui-monospace, monospace`;
                 ctx.fillStyle = "rgba(243, 220, 148, 0.92)";
                 ctx.fillText(`Kupon: ${seg.participant.tickets}`, wheelRadius - 18, fontSize * 0.66);
               }
@@ -233,7 +233,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.fill();
 
         ctx.fillStyle = "#FFFFFF";
-        ctx.font = `800 ${Math.max(11, hubR * 0.27)}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
+        ctx.font = `700 ${Math.max(11, hubR * 0.27)}px "IBM Plex Sans", -apple-system, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(isSpinning ? "•••" : "PUTAR", cx, cy);
@@ -372,11 +372,11 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         </div>
 
         {/* Live pointer ticker badge beneath wheel */}
-        <div className="mt-2.5 min-h-[40px] flex items-center justify-center">
+        <div className="mt-3 min-h-[42px] flex items-center justify-center">
           {activeLabel && (
-            <div className="px-5 py-1.5 rounded bg-white border border-[#CBD5E1] border-t-2 border-t-[#1D6FA5] text-sm sm:text-base font-bold tracking-tight text-[#0F172A] shadow-sm max-w-[85vw] truncate">
-              <span className="text-[#C99A2E] mr-1.5">{isSpinning ? "▶" : "●"}</span>
-              {activeLabel}
+            <div className="px-5 py-2 rounded-full bg-[#111318] text-white text-sm sm:text-base font-semibold tracking-tight shadow-[0_8px_24px_rgba(17,19,24,0.16)] max-w-[85vw] truncate flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#C8A24A] shrink-0" />
+              <span className="truncate">{activeLabel}</span>
             </div>
           )}
         </div>
