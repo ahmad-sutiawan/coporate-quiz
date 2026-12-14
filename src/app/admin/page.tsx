@@ -26,6 +26,8 @@ import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
 import { QUIZ_PRESETS } from "@/data/presets";
 import type { ActiveRoomSummary, AdminUserPublic } from "@/types/quiz";
 
+const HIDDEN_PRESETS_KEY = "bps_quiz_hidden_presets_v1";
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [username, setUsername] = useState<string>("admin");
@@ -33,6 +35,7 @@ export default function AdminDashboardPage() {
   const [customCode, setCustomCode] = useState("");
   const [sessionDurationMin, setSessionDurationMin] = useState(10);
   const [activeRooms, setActiveRooms] = useState<ActiveRoomSummary[]>([]);
+  const [hiddenPresetIds, setHiddenPresetIds] = useState<string[]>([]);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,9 +78,32 @@ export default function AdminDashboardPage() {
     };
     loadRooms();
     loadAdminUsers();
+    try {
+      const savedHidden = localStorage.getItem(HIDDEN_PRESETS_KEY);
+      if (savedHidden) {
+        const parsed = JSON.parse(savedHidden);
+        if (Array.isArray(parsed)) setHiddenPresetIds(parsed);
+      }
+    } catch {
+      // Ignore
+    }
     const id = setInterval(loadRooms, 5000);
     return () => clearInterval(id);
   }, []);
+
+  const visiblePresets = QUIZ_PRESETS.filter((p) => !hiddenPresetIds.includes(p.id));
+
+  const handleDeletePreset = (presetId: string, title: string) => {
+    if (!window.confirm(`Hapus template "${title}" dari daftar?`)) return;
+    const next = Array.from(new Set([...hiddenPresetIds, presetId]));
+    setHiddenPresetIds(next);
+    localStorage.setItem(HIDDEN_PRESETS_KEY, JSON.stringify(next));
+  };
+
+  const handleRestorePresets = () => {
+    setHiddenPresetIds([]);
+    localStorage.removeItem(HIDDEN_PRESETS_KEY);
+  };
 
   const handleCreateAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -533,55 +559,82 @@ export default function AdminDashboardPage() {
               </span>
               <h2 className="font-display text-2xl font-bold mt-0.5">Paket Preset Siap Luncur</h2>
             </div>
-            <span className="text-xs text-[var(--text-secondary)] font-mono-num">
-              {QUIZ_PRESETS.length} Templates
-            </span>
+            <div className="flex items-center gap-3">
+              {hiddenPresetIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleRestorePresets}
+                  className="text-xs text-[#F3DC94] hover:underline cursor-pointer"
+                >
+                  Pulihkan Template ({hiddenPresetIds.length})
+                </button>
+              )}
+              <span className="text-xs text-[var(--text-secondary)] font-mono-num">
+                {visiblePresets.length} Templates
+              </span>
+            </div>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-5">
-            {QUIZ_PRESETS.map((preset, idx) => (
-              <motion.div
-                key={preset.id}
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.08 }}
-              >
-                <LuxCard className="p-6 h-full flex flex-col justify-between gap-6">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="px-2.5 py-1 rounded-sm text-[10.5px] uppercase tracking-[0.14em] font-semibold bg-[#D4AF37]/15 text-[#F3DC94] border border-[#D4AF37]/25">
-                        {preset.badge}
-                      </span>
-                      <span className="text-[11px] font-mono-num text-[var(--text-secondary)]">
-                        {preset.pkg.questions.length} Soal • {preset.pkg.settings.mode === "LIVE" ? "Live" : "Self-Paced"}
-                      </span>
+          {visiblePresets.length === 0 ? (
+            <LuxCard className="p-8 text-center space-y-2">
+              <p className="text-sm text-[var(--text-secondary)]">
+                Semua template preset telah dihapus. Gunakan <strong>Quiz Studio</strong> untuk membuat kuis custom.
+              </p>
+            </LuxCard>
+          ) : (
+            <div className="grid md:grid-cols-3 gap-5">
+              {visiblePresets.map((preset, idx) => (
+                <motion.div
+                  key={preset.id}
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.08 }}
+                >
+                  <LuxCard className="p-6 h-full flex flex-col justify-between gap-6">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="px-2.5 py-1 rounded-sm text-[10.5px] uppercase tracking-[0.14em] font-semibold bg-[#D4AF37]/15 text-[#F3DC94] border border-[#D4AF37]/25">
+                          {preset.badge}
+                        </span>
+                        <span className="text-[11px] font-mono-num text-[var(--text-secondary)]">
+                          {preset.pkg.questions.length} Soal • {preset.pkg.settings.mode === "LIVE" ? "Live" : "Self-Paced"}
+                        </span>
+                      </div>
+                      <h3 className="font-display font-bold text-lg leading-snug">{preset.pkg.title}</h3>
+                      <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
+                        {preset.description}
+                      </p>
                     </div>
-                    <h3 className="font-display font-bold text-lg leading-snug">{preset.pkg.title}</h3>
-                    <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
-                      {preset.description}
-                    </p>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <LuxButton
-                      type="button"
-                      disabled={launchingId !== null}
-                      onClick={() => handleQuickLaunch(preset.id)}
-                      className="flex-1 py-2.5 px-4 text-xs uppercase tracking-[0.12em]"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>{launchingId === preset.id ? "Menyiapkan..." : "Luncurkan"}</span>
-                    </LuxButton>
-                    <Link href={`/studio?preset=${preset.id}`}>
-                      <LuxButton variant="outline" className="py-2.5 px-3.5 text-xs">
-                        Edit
+                    <div className="flex items-center gap-2">
+                      <LuxButton
+                        type="button"
+                        disabled={launchingId !== null}
+                        onClick={() => handleQuickLaunch(preset.id)}
+                        className="flex-1 py-2.5 px-4 text-xs uppercase tracking-[0.12em]"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        <span>{launchingId === preset.id ? "Menyiapkan..." : "Luncurkan"}</span>
                       </LuxButton>
-                    </Link>
-                  </div>
-                </LuxCard>
-              </motion.div>
-            ))}
-          </div>
+                      <Link href={`/studio?preset=${preset.id}`}>
+                        <LuxButton variant="outline" className="py-2.5 px-3.5 text-xs">
+                          Edit
+                        </LuxButton>
+                      </Link>
+                      <button
+                        type="button"
+                        title="Hapus template"
+                        onClick={() => handleDeletePreset(preset.id, preset.pkg.title)}
+                        className="p-2.5 rounded-md border border-rose-500/35 text-rose-400 hover:bg-rose-500/15 transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </LuxCard>
+                </motion.div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </main>
