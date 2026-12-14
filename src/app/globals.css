@@ -81,6 +81,20 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+/* Classic Java Swing / AWT Dialog & SansSerif Enterprise Typography */
+.font-java-enterprise {
+  font-family: "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+}
+
+.font-java-enterprise .font-display {
+  font-family: "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+}
+
+.font-java-enterprise .font-mono-num {
+  font-family: Consolas, "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Precision Architectural Corporate Lux Surface (Crisp 6px-8px Radii) */
 .lux-card {
   background: linear-gradient(

@@ -115,7 +115,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
           ctx.fillStyle = "#F8FAFC";
           ctx.fill();
           ctx.fillStyle = "#64748B";
-          ctx.font = "600 16px system-ui, -apple-system, sans-serif";
+          ctx.font = '600 16px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif';
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText("Tidak ada peserta aktif", cx, cy);
@@ -158,7 +158,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
                 isCrowded ? 7.5 : 10,
                 Math.min(15.5, arcHeightAtMid * 0.46, displaySize * 0.028)
               );
-              ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+              ctx.font = `700 ${fontSize}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
               ctx.textAlign = "right";
               ctx.textBaseline = "middle";
 
@@ -180,7 +180,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
               ctx.fillText(label, wheelRadius - 18, showSub ? -6 : 0);
 
               if (showSub) {
-                ctx.font = `600 ${Math.max(9, fontSize * 0.64)}px ui-monospace, monospace`;
+                ctx.font = `600 ${Math.max(9, fontSize * 0.64)}px Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
                 ctx.fillStyle = "rgba(243, 220, 148, 0.92)";
                 ctx.fillText(`Kupon: ${seg.participant.tickets}`, wheelRadius - 18, fontSize * 0.66);
               }
@@ -233,7 +233,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.fill();
 
         ctx.fillStyle = "#FFFFFF";
-        ctx.font = `800 ${Math.max(11, hubR * 0.27)}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `800 ${Math.max(11, hubR * 0.27)}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(isSpinning ? "•••" : "PUTAR", cx, cy);

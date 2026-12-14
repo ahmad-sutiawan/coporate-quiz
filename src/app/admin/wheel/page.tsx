@@ -520,7 +520,7 @@ export default function SpinningWheelPage() {
   };
 
   return (
-    <main className="min-h-screen flex flex-col bg-[#EEF2F7] text-[#0F172A]">
+    <main className="font-java-enterprise min-h-screen flex flex-col bg-[#EEF2F7] text-[#0F172A]">
       {/* Enterprise Deep Navy Top Bar with Crisp Gold Bottom Accent */}
       <header className="sticky top-0 z-30 bg-[#1E2D45] text-white border-b-[3px] border-[#C99A2E] shadow-sm">
         <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">

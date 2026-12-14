@@ -726,26 +726,26 @@ export async function downloadWinnerProofPng(params: {
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#E8C86B";
-  ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+  ctx.font = '700 15px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif';
   ctx.fillText("BUKTI RESMI PEMENANG UNDIAN", W - 76, 86);
 
   ctx.fillStyle = "#FFFFFF";
-  ctx.font = "700 24px system-ui, -apple-system, sans-serif";
+  ctx.font = '700 24px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif';
   ctx.fillText(eventTitle.toUpperCase(), W - 76, 122);
 
   // 5. Center Official Winner Section
   ctx.textAlign = "center";
   ctx.fillStyle = "#64748B";
-  ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+  ctx.font = '700 15px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif';
   ctx.fillText("SELAMAT KEPADA PEMENANG TERPILIH", W / 2, 232);
 
   const nameY = 310;
   ctx.fillStyle = "#0F172A";
   let nameFontSize = 64;
-  ctx.font = `800 ${nameFontSize}px system-ui, -apple-system, sans-serif`;
+  ctx.font = `800 ${nameFontSize}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
   while (nameFontSize > 34 && ctx.measureText(participant.name).width > W - 180) {
     nameFontSize -= 2;
-    ctx.font = `800 ${nameFontSize}px system-ui, -apple-system, sans-serif`;
+    ctx.font = `800 ${nameFontSize}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
   }
   ctx.fillText(participant.name, W / 2, nameY);
 
@@ -779,15 +779,15 @@ export async function downloadWinnerProofPng(params: {
     ctx.fillRect(x, cardY, cardW, 3.5);
 
     ctx.fillStyle = "#64748B";
-    ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+    ctx.font = '700 12px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif';
     ctx.fillText(c.label, x + cardW / 2, cardY + 34);
 
     ctx.fillStyle = c.text;
     let valFont = 22;
-    ctx.font = `700 ${valFont}px system-ui, -apple-system, sans-serif`;
+    ctx.font = `700 ${valFont}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
     while (valFont > 14 && ctx.measureText(c.value).width > cardW - 28) {
       valFont -= 1;
-      ctx.font = `700 ${valFont}px system-ui, -apple-system, sans-serif`;
+      ctx.font = `700 ${valFont}px "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", Arial, sans-serif`;
     }
     ctx.fillText(c.value, x + cardW / 2, cardY + 74);
   });
@@ -797,7 +797,7 @@ export async function downloadWinnerProofPng(params: {
   ctx.fillRect(76, H - 118, W - 152, 1.5);
 
   ctx.fillStyle = "#475569";
-  ctx.font = "600 15px ui-monospace, monospace";
+  ctx.font = '600 15px Consolas, "DejaVu Sans Mono", "Courier New", monospace';
   ctx.fillText(
     `Putaran #${roundNumber}  •  ${formatWinnerTimestamp(drawnAtIso)}`,
     W / 2,
