@@ -12,12 +12,12 @@ import {
   pickWeightedSpinTarget,
 } from "@/lib/wheel";
 
-describe("Spinning Wheel Participant Engine", () => {
+describe("Spinning Wheel Participant Engine (4 Variables: Nama, ID, Bagian, PT)", () => {
   it("filters out disabled and zero-ticket participants when autoRemoveWinner is enabled", () => {
     const list: WheelParticipant[] = [
-      { id: "1", name: "Ahmad", department: "IT", color: "#C89D28", tickets: 1, initialTickets: 1, weight: 1, enabled: true },
-      { id: "2", name: "Budi", department: "Ops", color: "#1A3A6E", tickets: 0, initialTickets: 1, weight: 1, enabled: true },
-      { id: "3", name: "Citra", department: "HR", color: "#0F6B54", tickets: 2, initialTickets: 2, weight: 1, enabled: false },
+      { id: "1", name: "Ahmad", employeeId: "EMP-1", department: "IT", company: "PT BPS", color: "#C89D28", tickets: 1, initialTickets: 1, weight: 1, enabled: true },
+      { id: "2", name: "Budi", employeeId: "EMP-2", department: "Ops", company: "PT BPS", color: "#1A3A6E", tickets: 0, initialTickets: 1, weight: 1, enabled: true },
+      { id: "3", name: "Citra", employeeId: "EMP-3", department: "HR", company: "PT BPS", color: "#0F6B54", tickets: 2, initialTickets: 2, weight: 1, enabled: false },
     ];
 
     expect(getEligibleParticipants(list, true).map((p) => p.id)).toEqual(["1"]);
@@ -26,8 +26,8 @@ describe("Spinning Wheel Participant Engine", () => {
 
   it("computes proportional segments summing exactly to 2π in weight and tickets modes", () => {
     const list: WheelParticipant[] = [
-      { id: "a", name: "A", department: "", color: "#111", tickets: 1, initialTickets: 1, weight: 1, enabled: true },
-      { id: "b", name: "B", department: "", color: "#222", tickets: 9, initialTickets: 9, weight: 3, enabled: true },
+      { id: "a", name: "A", employeeId: "", department: "", company: "", color: "#111", tickets: 1, initialTickets: 1, weight: 1, enabled: true },
+      { id: "b", name: "B", employeeId: "", department: "", company: "", color: "#222", tickets: 9, initialTickets: 9, weight: 3, enabled: true },
     ];
 
     const byWeight = computeWheelSegments(list, "weight");
@@ -42,61 +42,77 @@ describe("Spinning Wheel Participant Engine", () => {
     expect(byTickets[1].endAngle).toBeCloseTo(TWO_PI, 8);
   });
 
-  it("parses bulk copy-pasted participants (plain lines, numbered, comma, and Excel tab-separated)", () => {
+  it("parses bulk copy-pasted 4-variable participants in both (Nama, ID, Bagian, PT) and (ID, Nama, Bagian, PT) order", () => {
     const raw = [
-      "Nama Peserta\tDepartment",
-      "1. Ahmad Sutiawan\tDepartemen IT",
-      "2) Budi Santoso, Operasional",
-      "- Citra Lestari | Finance",
+      "Nama\tID\tBagian\tPT",
+      "1. Ahmad Sutiawan\tEMP-101\tDepartemen IT\tPT BPS",
+      "EMP-106\tYudi Latif\tOperasional\tPT Baja Perkasa",
+      "2) Siti Aminah, EMP-107, Finance, PT Sentosa",
       "Dewi Anggraini",
     ].join("\n");
 
     const parsed = parseBulkParticipants(raw);
     expect(parsed).toHaveLength(4);
-    expect(parsed[0]).toMatchObject({ name: "Ahmad Sutiawan", department: "Departemen IT" });
-    expect(parsed[1]).toMatchObject({ name: "Budi Santoso", department: "Operasional" });
-    expect(parsed[2]).toMatchObject({ name: "Citra Lestari", department: "Finance" });
-    expect(parsed[3]).toMatchObject({ name: "Dewi Anggraini", department: "" });
-  });
-
-  it("imports participants cleanly from an Excel (.xlsx) workbook buffer", () => {
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet([
-      { "Nama Peserta": "Faisal", Department: "Supply Chain", Kupon: 2, Bobot: 1.5 },
-      { "Nama Peserta": "Gita", Department: "Legal", Kupon: 1, Bobot: 1 },
-    ]);
-    XLSX.utils.book_append_sheet(wb, ws, "Peserta");
-    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-
-    const imported = parseParticipantsFromExcelBuffer(out);
-    expect(imported).toHaveLength(2);
-    expect(imported[0]).toMatchObject({
-      name: "Faisal",
-      department: "Supply Chain",
-      tickets: 2,
-      weight: 1.5,
+    expect(parsed[0]).toMatchObject({
+      name: "Ahmad Sutiawan",
+      employeeId: "EMP-101",
+      department: "Departemen IT",
+      company: "PT BPS",
     });
-    expect(imported[1]).toMatchObject({ name: "Gita", department: "Legal", tickets: 1, weight: 1 });
+    expect(parsed[1]).toMatchObject({
+      name: "Yudi Latif",
+      employeeId: "EMP-106",
+      department: "Operasional",
+      company: "PT Baja Perkasa",
+    });
+    expect(parsed[2]).toMatchObject({
+      name: "Siti Aminah",
+      employeeId: "EMP-107",
+      department: "Finance",
+      company: "PT Sentosa",
+    });
+    expect(parsed[3]).toMatchObject({
+      name: "Dewi Anggraini",
+      employeeId: "",
+      department: "",
+      company: "",
+    });
   });
 
-  it("smartly places Person Name as primary display name even when ID (e.g. EMP-106) is in column 1", () => {
-    const raw = ["EMP-106\tYudi Latif", "EMP-107, Siti Aminah, Finance"].join("\n");
-    const parsed = parseBulkParticipants(raw);
-    expect(parsed).toHaveLength(2);
-    expect(parsed[0]).toMatchObject({ name: "Yudi Latif", department: "EMP-106" });
-    expect(parsed[1]).toMatchObject({ name: "Siti Aminah", department: "EMP-107 • Finance" });
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([
-      ["EMP-106", "Yudi Latif"],
-      ["EMP-108", "Rina Kusuma"],
+  it("imports 4-variable participants (Nama, ID, Bagian, PT) cleanly from Excel (.xlsx) with or without headers", () => {
+    const wb1 = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.json_to_sheet([
+      { Nama: "Faisal", ID: "EMP-201", Bagian: "Supply Chain", PT: "PT BPS" },
+      { Nama: "Gita", ID: "EMP-202", Bagian: "Legal", PT: "PT Sentosa" },
     ]);
-    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
-    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-    const imported = parseParticipantsFromExcelBuffer(out);
-    expect(imported).toHaveLength(2);
-    expect(imported[0]).toMatchObject({ name: "Yudi Latif", department: "EMP-106" });
-    expect(imported[1]).toMatchObject({ name: "Rina Kusuma", department: "EMP-108" });
+    XLSX.utils.book_append_sheet(wb1, ws1, "Peserta");
+    const out1 = XLSX.write(wb1, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const imported1 = parseParticipantsFromExcelBuffer(out1);
+    expect(imported1).toHaveLength(2);
+    expect(imported1[0]).toMatchObject({
+      name: "Faisal",
+      employeeId: "EMP-201",
+      department: "Supply Chain",
+      company: "PT BPS",
+    });
+
+    // Without headers, ID in Col 1
+    const wb2 = XLSX.utils.book_new();
+    const ws2 = XLSX.utils.aoa_to_sheet([
+      ["EMP-106", "Yudi Latif", "Operasional", "PT BPS"],
+      ["EMP-108", "Rina Kusuma", "Finance", "PT Sentosa"],
+    ]);
+    XLSX.utils.book_append_sheet(wb2, ws2, "Sheet1");
+    const out2 = XLSX.write(wb2, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const imported2 = parseParticipantsFromExcelBuffer(out2);
+    expect(imported2).toHaveLength(2);
+    expect(imported2[0]).toMatchObject({
+      name: "Yudi Latif",
+      employeeId: "EMP-106",
+      department: "Operasional",
+      company: "PT BPS",
+    });
   });
 
   it("always lands the 12 o'clock pointer strictly inside the chosen winning participant across 200 consecutive spins", () => {
@@ -116,7 +132,7 @@ describe("Spinning Wheel Participant Engine", () => {
         rotation,
         deterministicRandom
       );
-      expect(targetRotation).toBeGreaterThan(rotation + TWO_PI * 5);
+      expect(targetRotation).toBeGreaterThan(rotation + TWO_PI * 30);
       const landed = getSegmentAtRotation(segments, targetRotation);
       expect(landed).not.toBeNull();
       expect(landed?.index).toBe(winnerIndex);

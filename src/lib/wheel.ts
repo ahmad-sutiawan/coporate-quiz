@@ -9,8 +9,10 @@ export type WheelProbabilityMode = "weight" | "tickets";
 
 export interface WheelParticipant {
   id: string;
-  name: string;
-  department: string;
+  name: string; // Nama
+  employeeId: string; // ID (e.g. EMP-106)
+  department: string; // Bagian / Department
+  company: string; // PT / Perusahaan
   color: string;
   tickets: number; // Kesempatan / kupon menang (default 1)
   initialTickets: number;
@@ -23,14 +25,15 @@ export interface WheelWinnerLog {
   roundNumber: number;
   participantId: string;
   participantName: string;
+  employeeId: string;
   department: string;
+  company: string;
   color: string;
-  prizeNote: string; // Hadiah yang dimenangkan (opsional)
   drawnAt: string; // ISO timestamp
 }
 
 export interface WheelSettings {
-  autoRemoveWinner: boolean; // Otomatis nonaktifkan peserta saat kupon habis (0) agar tidak menang 2x
+  autoRemoveWinner: boolean;
   probabilityMode: WheelProbabilityMode;
   spinDurationSec: number;
   soundEnabled: boolean;
@@ -81,26 +84,27 @@ export const DEFAULT_WHEEL_SETTINGS: WheelSettings = {
 export function looksLikeParticipantId(value: string): boolean {
   const s = value.trim();
   if (!s || /\s/.test(s)) return false;
-  // Pure digits (2+) OR short letter prefix + digits (with optional - / _)
   return /^(?:\d{2,}|[A-Za-z]{1,6}[-_/]?\d{1,12}(?:[-_/][A-Za-z0-9]+)?)$/.test(s);
 }
 
 export function createDefaultParticipants(): WheelParticipant[] {
   const sample = [
-    { name: "Ahmad Sutiawan", department: "Departemen IT" },
-    { name: "Budi Santoso", department: "Operasional" },
-    { name: "Citra Lestari", department: "Finance & Accounting" },
-    { name: "Dewi Anggraini", department: "Human Capital" },
-    { name: "Eko Prasetyo", department: "Commercial & Sales" },
-    { name: "Faisal Rahman", department: "Supply Chain" },
-    { name: "Gita Permata", department: "Corporate Legal" },
-    { name: "Hendra Wijaya", department: "Engineering" },
+    { name: "Ahmad Sutiawan", employeeId: "EMP-101", department: "Departemen IT", company: "PT Baja Perkasa Sentosa" },
+    { name: "Budi Santoso", employeeId: "EMP-102", department: "Operasional", company: "PT Baja Perkasa Sentosa" },
+    { name: "Citra Lestari", employeeId: "EMP-103", department: "Finance & Accounting", company: "PT Baja Perkasa Sentosa" },
+    { name: "Dewi Anggraini", employeeId: "EMP-104", department: "Human Capital", company: "PT Baja Perkasa Sentosa" },
+    { name: "Eko Prasetyo", employeeId: "EMP-105", department: "Commercial & Sales", company: "PT Baja Perkasa Sentosa" },
+    { name: "Yudi Latif", employeeId: "EMP-106", department: "Supply Chain", company: "PT Baja Perkasa Sentosa" },
+    { name: "Gita Permata", employeeId: "EMP-107", department: "Corporate Legal", company: "PT Baja Perkasa Sentosa" },
+    { name: "Hendra Wijaya", employeeId: "EMP-108", department: "Engineering", company: "PT Baja Perkasa Sentosa" },
   ];
 
   return sample.map((s, idx) => ({
     id: `part-default-${idx + 1}`,
     name: s.name,
+    employeeId: s.employeeId,
     department: s.department,
+    company: s.company,
     color: LUX_WHEEL_COLORS[idx % LUX_WHEEL_COLORS.length],
     tickets: 1,
     initialTickets: 1,
@@ -123,9 +127,6 @@ export function normalizeAngle(rad: number): number {
   return m < 0 ? m + TWO_PI : m;
 }
 
-/**
- * Filter participants eligible to appear on the wheel.
- */
 export function getEligibleParticipants(
   participants: WheelParticipant[],
   autoRemoveWinner: boolean
@@ -137,9 +138,6 @@ export function getEligibleParticipants(
   });
 }
 
-/**
- * Compute proportional angular segments (total exactly 2π).
- */
 export function computeWheelSegments(
   participants: WheelParticipant[],
   mode: WheelProbabilityMode
@@ -175,10 +173,6 @@ export function computeWheelSegments(
   });
 }
 
-/**
- * Given a wheel rotation (radians, clockwise), return which segment is currently
- * directly underneath the 12 o'clock pointer.
- */
 export function getSegmentAtRotation(
   segments: WheelSegment[],
   rotation: number
@@ -203,10 +197,6 @@ function secureRandom(): number {
   return Math.random();
 }
 
-/**
- * Pick a winning participant strictly according to probability weight and compute
- * the exact target rotation angle (6–9 full clockwise spins) landing cleanly inside the slice.
- */
 export function pickWeightedSpinTarget(
   segments: WheelSegment[],
   currentRotation: number,
@@ -251,11 +241,12 @@ export function pickWeightedSpinTarget(
 }
 
 /**
- * Parse bulk copy-pasted text into WheelParticipant items.
- * Supports:
- * - One name per line: "Budi Santoso"
- * - Tab / Comma / Semicolon / Pipe separated: "Budi Santoso\tDepartemen IT" or "Budi Santoso, Operasional"
- * - Automatically strips leading numbering like "1. Budi Santoso" or "- Budi Santoso"
+ * Parse bulk copy-pasted text into WheelParticipant items with 4 fields:
+ * Nama, ID, Bagian (Department), PT (Company).
+ * Smartly handles both:
+ * - "Nama, ID, Bagian, PT" (or tab-separated from Excel)
+ * - "ID, Nama, Bagian, PT" (auto-swaps when col 0 looks like EMP-106)
+ * - "Nama, Bagian, PT" or plain "Nama"
  */
 export function parseBulkParticipants(
   rawText: string,
@@ -270,11 +261,9 @@ export function parseBulkParticipants(
   const now = Date.now();
 
   lines.forEach((line, idx) => {
-    // Strip optional leading list numbering ("1. ", "1) ", "- ", "• ")
     const cleaned = line.replace(/^(?:\d+[.)]\s*|[-•*]\s+)/, "").trim();
     if (!cleaned) return;
 
-    // Split by tab first (Excel copy-paste), otherwise pipe/semicolon/comma
     let parts: string[];
     if (cleaned.includes("\t")) {
       parts = cleaned.split("\t").map((s) => s.trim());
@@ -288,7 +277,7 @@ export function parseBulkParticipants(
       parts = [cleaned];
     }
 
-    // Skip obvious header line if pasted directly from Excel
+    // Skip header line if pasted directly from Excel
     const lowerFirst = (parts[0] || "").toLowerCase();
     const lowerSecond = (parts[1] || "").toLowerCase();
     if (
@@ -296,44 +285,57 @@ export function parseBulkParticipants(
       (["nama", "nama peserta", "name", "peserta", "id", "nip", "nik", "emp", "no", "no.", "kode"].includes(
         lowerFirst
       ) ||
-        ["nama", "nama peserta", "name", "peserta"].includes(lowerSecond))
+        ["nama", "nama peserta", "name", "peserta", "id", "bagian", "department", "pt"].includes(
+          lowerSecond
+        ))
     ) {
       return;
     }
 
-    // Smart swap: if col 0 is an Employee ID (e.g. "EMP-106") and col 1 is the Person's Name ("Yudi Latif"),
-    // ensure Name is the primary display title and ID (plus optional dept) is the subtitle!
-    let name = parts[0]?.trim() || "";
-    let department = parts[1]?.trim() || "";
-    let ticketIdx = 2;
-    let weightIdx = 3;
+    let name = "";
+    let employeeId = "";
+    let department = "";
+    let company = "";
 
-    if (parts.length >= 2 && looksLikeParticipantId(name) && !looksLikeParticipantId(department)) {
-      const idCode = name;
-      name = department;
-      const extraDept = parts[2]?.trim() || "";
-      if (extraDept && Number.isNaN(Number(extraDept))) {
-        department = `${idCode} • ${extraDept}`;
-        ticketIdx = 3;
-        weightIdx = 4;
-      } else {
-        department = idCode;
-      }
+    if (parts.length === 1) {
+      name = parts[0];
+    } else if (looksLikeParticipantId(parts[0]) && !looksLikeParticipantId(parts[1])) {
+      // Format: ID | Nama | Bagian | PT
+      employeeId = parts[0];
+      name = parts[1];
+      department = parts[2] || "";
+      company = parts[3] || "";
+    } else if (looksLikeParticipantId(parts[1]) && !looksLikeParticipantId(parts[0])) {
+      // Format: Nama | ID | Bagian | PT
+      name = parts[0];
+      employeeId = parts[1];
+      department = parts[2] || "";
+      company = parts[3] || "";
+    } else if (parts.length >= 4) {
+      // Explicit 4 columns default: Nama | ID | Bagian | PT
+      name = parts[0];
+      employeeId = parts[1];
+      department = parts[2];
+      company = parts[3];
+    } else {
+      // Format: Nama | Bagian | PT
+      name = parts[0];
+      department = parts[1] || "";
+      company = parts[2] || "";
     }
 
-    if (!name) return;
-
-    const parsedTickets = parts[ticketIdx] ? Math.max(1, Number(parts[ticketIdx]) || 1) : 1;
-    const parsedWeight = parts[weightIdx] ? Math.max(0.1, Number(parts[weightIdx]) || 1) : 1;
+    if (!name.trim()) return;
 
     result.push({
       id: `part-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-      name,
-      department,
+      name: name.trim(),
+      employeeId: employeeId.trim(),
+      department: department.trim(),
+      company: company.trim(),
       color: LUX_WHEEL_COLORS[(colorOffset + result.length) % LUX_WHEEL_COLORS.length],
-      tickets: parsedTickets,
-      initialTickets: parsedTickets,
-      weight: parsedWeight,
+      tickets: 1,
+      initialTickets: 1,
+      weight: 1,
       enabled: true,
     });
   });
@@ -343,7 +345,7 @@ export function parseBulkParticipants(
 
 /**
  * Parse uploaded Excel (.xlsx / .xls) or CSV file into WheelParticipant items.
- * Automatically detects Name & Department/Unit/Divisi columns (or uses Col A & Col B).
+ * Detects 4 core columns in any order: Nama, ID, Bagian/Department, PT/Perusahaan.
  */
 export function parseParticipantsFromExcelBuffer(
   buffer: ArrayBuffer,
@@ -357,14 +359,14 @@ export function parseParticipantsFromExcelBuffer(
   const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
   if (rows.length === 0) return [];
 
-  // Detect header row (cells containing digits like "EMP-106" are data, never headers!)
   const firstRowRaw = (rows[0] || []).map((c) => String(c ?? "").trim());
   const firstRow = firstRowRaw.map((c) => c.toLowerCase());
   const isHeaderCandidate = (val: string) => Boolean(val) && !/\d/.test(val);
 
   const nameKeywords = ["nama", "name", "peserta", "participant", "karyawan", "pegawai"];
   const idKeywords = ["id", "nip", "nik", "emp", "kode", "code", "badge", "induk"];
-  const deptKeywords = ["department", "departemen", "divisi", "unit", "bagian", "instansi", "jabatan"];
+  const deptKeywords = ["bagian", "department", "departemen", "divisi", "unit", "jabatan", "section"];
+  const companyKeywords = ["pt", "perusahaan", "company", "entitas", "instansi", "corp", "cabang"];
   const ticketKeywords = ["kupon", "tiket", "ticket", "kesempatan", "stok"];
   const weightKeywords = ["bobot", "weight", "peluang"];
 
@@ -384,6 +386,17 @@ export function parseParticipantsFromExcelBuffer(
       isHeaderCandidate(h) &&
       deptKeywords.some((k) => h.includes(k))
   );
+  let companyCol = firstRow.findIndex(
+    (h, i) =>
+      i !== nameCol &&
+      i !== idCol &&
+      i !== deptCol &&
+      isHeaderCandidate(h) &&
+      (h === "pt" ||
+        h === "pt." ||
+        h === "nama pt" ||
+        companyKeywords.some((k) => k !== "pt" && h.includes(k)))
+  );
   const ticketCol = firstRow.findIndex(
     (h) => isHeaderCandidate(h) && ticketKeywords.some((k) => h.includes(k))
   );
@@ -392,36 +405,47 @@ export function parseParticipantsFromExcelBuffer(
   );
 
   const hasHeader =
-    nameCol !== -1 || idCol !== -1 || deptCol !== -1 || firstRow[0] === "no" || firstRow[0] === "no.";
+    nameCol !== -1 ||
+    idCol !== -1 ||
+    deptCol !== -1 ||
+    companyCol !== -1 ||
+    firstRow[0] === "no" ||
+    firstRow[0] === "no.";
+
+  const startSearch = firstRow[0] === "no" || firstRow[0] === "no." ? 1 : 0;
+  const sampleRow = (hasHeader ? rows[1] : rows[0]) || [];
+  const col0Val = String(sampleRow[startSearch] ?? "").trim();
+  const col1Val = String(sampleRow[startSearch + 1] ?? "").trim();
 
   if (nameCol === -1) {
-    // Pick first column that is NOT "no" and NOT an ID column
-    const startSearch = firstRow[0] === "no" || firstRow[0] === "no." ? 1 : 0;
-    const sampleDataRow = (hasHeader ? rows[1] : rows[0]) || [];
-    const colAVal = String(sampleDataRow[startSearch] ?? "").trim();
-    const colBVal = String(sampleDataRow[startSearch + 1] ?? "").trim();
-
     if (
-      (idCol === startSearch || looksLikeParticipantId(colAVal)) &&
-      colBVal &&
-      !looksLikeParticipantId(colBVal)
+      (idCol === startSearch || looksLikeParticipantId(col0Val)) &&
+      col1Val &&
+      !looksLikeParticipantId(col1Val)
     ) {
       idCol = startSearch;
       nameCol = startSearch + 1;
     } else {
       nameCol = startSearch;
+      if (idCol === -1 && col1Val && looksLikeParticipantId(col1Val)) {
+        idCol = startSearch + 1;
+      }
     }
   }
 
-  if (deptCol === -1) {
-    const candidate = nameCol + 1;
-    if (
-      candidate < firstRow.length &&
-      candidate !== idCol &&
-      candidate !== ticketCol &&
-      candidate !== weightCol
-    ) {
-      deptCol = candidate;
+  // Assign remaining columns cleanly for Bagian & PT if not explicitly named in headers
+  const usedCols = new Set([nameCol, idCol, deptCol, companyCol, ticketCol, weightCol]);
+  if (firstRow[0] === "no" || firstRow[0] === "no.") usedCols.add(0);
+
+  const maxCols = Math.max(firstRow.length, sampleRow.length);
+  for (let c = startSearch; c < maxCols; c++) {
+    if (usedCols.has(c)) continue;
+    if (deptCol === -1) {
+      deptCol = c;
+      usedCols.add(c);
+    } else if (companyCol === -1) {
+      companyCol = c;
+      usedCols.add(c);
     }
   }
 
@@ -432,30 +456,37 @@ export function parseParticipantsFromExcelBuffer(
   for (let r = startRow; r < rows.length; r++) {
     const row = rows[r];
     if (!Array.isArray(row)) continue;
-    let rawName = String(row[nameCol] ?? "").trim();
-    const rawId = idCol >= 0 ? String(row[idCol] ?? "").trim() : "";
-    let rawDept = deptCol >= 0 ? String(row[deptCol] ?? "").trim() : "";
 
-    // Final safety swap if rawName still looks like an ID while rawDept is a human name
-    if (looksLikeParticipantId(rawName) && rawDept && !looksLikeParticipantId(rawDept)) {
-      const tmp = rawName;
-      rawName = rawDept;
-      rawDept = tmp;
+    let rawName = String(row[nameCol] ?? "").trim();
+    let rawId = idCol >= 0 ? String(row[idCol] ?? "").trim() : "";
+    let rawDept = deptCol >= 0 ? String(row[deptCol] ?? "").trim() : "";
+    const rawCompany = companyCol >= 0 ? String(row[companyCol] ?? "").trim() : "";
+
+    // Final safety swap if rawName still looks like an ID while rawDept or rawId is a person name
+    if (looksLikeParticipantId(rawName)) {
+      if (rawId && !looksLikeParticipantId(rawId)) {
+        const tmp = rawName;
+        rawName = rawId;
+        rawId = tmp;
+      } else if (rawDept && !looksLikeParticipantId(rawDept)) {
+        const tmp = rawName;
+        rawName = rawDept;
+        rawDept = rawId || "";
+        rawId = tmp;
+      }
     }
 
     if (!rawName) continue;
 
-    const subtitleParts = [rawId, rawDept].filter(
-      (v, i, arr) => Boolean(v) && v !== rawName && arr.indexOf(v) === i
-    );
-    const department = subtitleParts.join(" • ");
     const tickets = ticketCol >= 0 ? Math.max(1, Number(row[ticketCol]) || 1) : 1;
     const weight = weightCol >= 0 ? Math.max(0.1, Number(row[weightCol]) || 1) : 1;
 
     result.push({
       id: `part-xls-${now}-${r}-${Math.random().toString(36).slice(2, 6)}`,
       name: rawName,
-      department,
+      employeeId: rawId,
+      department: rawDept,
+      company: rawCompany,
       color: LUX_WHEEL_COLORS[(colorOffset + result.length) % LUX_WHEEL_COLORS.length],
       tickets,
       initialTickets: tickets,
@@ -469,20 +500,17 @@ export function parseParticipantsFromExcelBuffer(
 
 export function downloadParticipantTemplateXlsx(): void {
   const sampleRows = [
-    { "Nama Peserta": "Ahmad Sutiawan", Department: "Departemen IT", Kupon: 1, Bobot: 1 },
-    { "Nama Peserta": "Budi Santoso", Department: "Operasional", Kupon: 1, Bobot: 1 },
-    { "Nama Peserta": "Citra Lestari", Department: "Finance & Accounting", Kupon: 1, Bobot: 1 },
+    { Nama: "Ahmad Sutiawan", ID: "EMP-101", Bagian: "Departemen IT", PT: "PT Baja Perkasa Sentosa" },
+    { Nama: "Yudi Latif", ID: "EMP-106", Bagian: "Operasional", PT: "PT Baja Perkasa Sentosa" },
+    { Nama: "Citra Lestari", ID: "EMP-108", Bagian: "Finance & Accounting", PT: "PT Baja Perkasa Sentosa" },
   ];
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(sampleRows);
-  ws["!cols"] = [{ wch: 26 }, { wch: 24 }, { wch: 10 }, { wch: 10 }];
+  ws["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 22 }, { wch: 26 }];
   XLSX.utils.book_append_sheet(wb, ws, "Daftar Peserta");
   XLSX.writeFile(wb, "template-peserta-undian-bps.xlsx");
 }
 
-/**
- * Load persisted wheel state safely from localStorage.
- */
 export function loadWheelState(): WheelPersistedState {
   if (typeof window === "undefined") return createInitialWheelState();
   try {
@@ -498,17 +526,32 @@ export function loadWheelState(): WheelPersistedState {
           : "Undian Doorprize Resmi BPS",
       participants: parsed.participants.map((p, idx) => {
         let name = String(p.name || `Peserta ${idx + 1}`);
+        let employeeId = String(p.employeeId || "");
         let department = String(p.department || "");
-        // Auto-repair previously imported entries where ID (e.g. "EMP-106") landed in `name`
+        const company = String(p.company || "");
+
+        // Auto-repair older entries where ID was stored inside `name` or `department`
         if (looksLikeParticipantId(name) && department && !looksLikeParticipantId(department)) {
-          const tmp = name;
+          employeeId = name;
           name = department;
-          department = tmp;
+          department = "";
+        } else if (!employeeId && looksLikeParticipantId(department)) {
+          employeeId = department;
+          department = "";
+        } else if (!employeeId && department.includes(" • ")) {
+          const [first, ...rest] = department.split(" • ");
+          if (looksLikeParticipantId(first)) {
+            employeeId = first;
+            department = rest.join(" • ");
+          }
         }
+
         return {
           id: String(p.id || `part-${idx}`),
           name,
+          employeeId,
           department,
+          company,
           color: String(p.color || LUX_WHEEL_COLORS[idx % LUX_WHEEL_COLORS.length]),
           tickets: Math.max(0, Number(p.tickets) || 0),
           initialTickets: Math.max(1, Number(p.initialTickets) || Math.max(1, Number(p.tickets) || 1)),
@@ -516,11 +559,22 @@ export function loadWheelState(): WheelPersistedState {
           enabled: Boolean(p.enabled ?? true),
         };
       }),
-      history: Array.isArray(parsed.history) ? parsed.history : [],
+      history: Array.isArray(parsed.history)
+        ? parsed.history.map((h) => ({
+            id: String(h.id || `win-${Math.random()}`),
+            roundNumber: Number(h.roundNumber) || 1,
+            participantId: String(h.participantId || ""),
+            participantName: String(h.participantName || ""),
+            employeeId: String(h.employeeId || ""),
+            department: String(h.department || ""),
+            company: String(h.company || ""),
+            color: String(h.color || "#C89D28"),
+            drawnAt: String(h.drawnAt || new Date().toISOString()),
+          }))
+        : [],
       settings: {
         ...DEFAULT_WHEEL_SETTINGS,
         ...(parsed.settings ?? {}),
-        // Smoothly upgrade old defaults (6.5s / 11s) to new 14s dramatic slow-motion default
         spinDurationSec:
           parsed.settings?.spinDurationSec === 6.5 || parsed.settings?.spinDurationSec === 11
             ? DEFAULT_WHEEL_SETTINGS.spinDurationSec
@@ -558,26 +612,27 @@ export function formatWinnerTimestamp(iso: string): string {
 
 export function buildWinnerHistoryText(history: WheelWinnerLog[], eventTitle: string): string {
   const header = `RIWAYAT PEMENANG — ${eventTitle.toUpperCase()}\n========================================`;
-  const lines = history.map(
-    (h) =>
-      `#${h.roundNumber} | ${formatWinnerTimestamp(h.drawnAt)} | ${h.participantName}${
-        h.department ? ` (${h.department})` : ""
-      }${h.prizeNote ? ` — Hadiah: ${h.prizeNote}` : ""}`
-  );
+  const lines = history.map((h) => {
+    const meta = [h.employeeId, h.department, h.company].filter(Boolean).join(" • ");
+    return `#${h.roundNumber} | ${formatWinnerTimestamp(h.drawnAt)} | ${h.participantName}${
+      meta ? ` (${meta})` : ""
+    }`;
+  });
   return [header, ...lines].join("\n");
 }
 
 export function exportWheelHistoryToCsv(history: WheelWinnerLog[], eventTitle: string): void {
   const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   const rows = [
-    ["Putaran", "Waktu Undian", "Nama Pemenang", "Department", "Hadiah / Catatan"].map(esc).join(","),
+    ["Putaran", "Waktu Undian", "Nama", "ID", "Bagian", "PT"].map(esc).join(","),
     ...history.map((h) =>
       [
         h.roundNumber,
         formatWinnerTimestamp(h.drawnAt),
         h.participantName,
+        h.employeeId || "-",
         h.department || "-",
-        h.prizeNote || "-",
+        h.company || "-",
       ]
         .map(esc)
         .join(",")
@@ -596,14 +651,15 @@ export function exportWheelHistoryToXlsx(history: WheelWinnerLog[], eventTitle: 
   const sheetRows = history.map((h) => ({
     "No. Putaran": h.roundNumber,
     "Waktu Undian": formatWinnerTimestamp(h.drawnAt),
-    "Nama Pemenang": h.participantName,
-    Department: h.department || "-",
-    "Hadiah / Catatan": h.prizeNote || "-",
+    Nama: h.participantName,
+    ID: h.employeeId || "-",
+    Bagian: h.department || "-",
+    PT: h.company || "-",
   }));
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(sheetRows);
-  ws["!cols"] = [{ wch: 12 }, { wch: 22 }, { wch: 26 }, { wch: 22 }, { wch: 28 }];
+  ws["!cols"] = [{ wch: 12 }, { wch: 22 }, { wch: 26 }, { wch: 14 }, { wch: 22 }, { wch: 26 }];
   XLSX.utils.book_append_sheet(wb, ws, "Riwayat Pemenang");
   XLSX.writeFile(
     wb,

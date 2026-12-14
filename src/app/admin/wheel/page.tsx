@@ -90,19 +90,20 @@ export default function SpinningWheelPage() {
   // Spin & Winner Modal state
   const [isSpinning, setIsSpinning] = useState(false);
   const [pendingWinner, setPendingWinner] = useState<WheelSegment | null>(null);
-  const [prizeNote, setPrizeNote] = useState("");
   const [copiedHistory, setCopiedHistory] = useState(false);
 
-  // Single Add / Inline Edit Participant state
+  // Single Add / Inline Edit Participant state (4 variables: Nama, ID, Bagian, PT)
   const [newName, setNewName] = useState("");
+  const [newEmpId, setNewEmpId] = useState("");
   const [newDept, setNewDept] = useState("");
-  const [newTickets, setNewTickets] = useState(1);
-  const [newWeight, setNewWeight] = useState(1);
+  const [newCompany, setNewCompany] = useState("");
   const [newColor, setNewColor] = useState(LUX_WHEEL_COLORS[0]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
     name: string;
+    employeeId: string;
     department: string;
+    company: string;
     tickets: number;
     weight: number;
     color: string;
@@ -158,7 +159,9 @@ export default function SpinningWheelPage() {
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
-        (p.department && p.department.toLowerCase().includes(q))
+        (p.employeeId && p.employeeId.toLowerCase().includes(q)) ||
+        (p.department && p.department.toLowerCase().includes(q)) ||
+        (p.company && p.company.toLowerCase().includes(q))
       );
     });
 
@@ -211,7 +214,6 @@ export default function SpinningWheelPage() {
   const handleSpinComplete = useCallback(
     (winnerSegment: WheelSegment) => {
       setIsSpinning(false);
-      setPrizeNote("");
       setPendingWinner(winnerSegment);
       if (state.settings.soundEnabled) {
         soundEngine.wheelWin();
@@ -261,9 +263,10 @@ export default function SpinningWheelPage() {
       roundNumber: state.history.length + 1,
       participantId: part.id,
       participantName: part.name,
+      employeeId: part.employeeId,
       department: part.department,
+      company: part.company,
       color: part.color,
-      prizeNote: prizeNote.trim(),
       drawnAt: new Date().toISOString(),
     };
 
@@ -286,7 +289,6 @@ export default function SpinningWheelPage() {
     }));
 
     setPendingWinner(null);
-    setPrizeNote("");
   };
 
   // Bulk Copy-Paste Handler
@@ -348,28 +350,28 @@ export default function SpinningWheelPage() {
     }
   };
 
-  // Single Add Handler
+  // Single Add Handler (4 variables: Nama, ID, Bagian, PT)
   const handleAddSingle = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) return;
-    const safeTickets = Math.max(1, Number(newTickets) || 1);
-    const safeWeight = Math.max(0.1, Number(newWeight) || 1);
     const created: WheelParticipant = {
       id: `part-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: trimmed,
+      employeeId: newEmpId.trim(),
       department: newDept.trim(),
+      company: newCompany.trim(),
       color: newColor,
-      tickets: safeTickets,
-      initialTickets: safeTickets,
-      weight: safeWeight,
+      tickets: 1,
+      initialTickets: 1,
+      weight: 1,
       enabled: true,
     };
     setState((prev) => ({ ...prev, participants: [...prev.participants, created] }));
     setNewName("");
+    setNewEmpId("");
     setNewDept("");
-    setNewTickets(1);
-    setNewWeight(1);
+    setNewCompany("");
     setNewColor(LUX_WHEEL_COLORS[(state.participants.length + 1) % LUX_WHEEL_COLORS.length]);
   };
 
@@ -402,7 +404,9 @@ export default function SpinningWheelPage() {
     setEditingId(p.id);
     setEditDraft({
       name: p.name,
+      employeeId: p.employeeId,
       department: p.department,
+      company: p.company,
       tickets: p.tickets,
       weight: p.weight,
       color: p.color,
@@ -420,7 +424,9 @@ export default function SpinningWheelPage() {
           ? {
               ...p,
               name: editDraft.name.trim(),
+              employeeId: editDraft.employeeId.trim(),
               department: editDraft.department.trim(),
+              company: editDraft.company.trim(),
               tickets: safeTickets,
               initialTickets: Math.max(p.initialTickets, safeTickets),
               weight: safeWeight,
@@ -786,7 +792,7 @@ export default function SpinningWheelPage() {
                             rows={3}
                             value={bulkText}
                             onChange={(e) => setBulkText(e.target.value)}
-                            placeholder={"Contoh:\nAhmad Sutiawan, Dept. IT\nBudi Santoso, Operasional\nCitra Lestari"}
+                            placeholder={"Format: Nama, ID, Bagian, PT (atau copas Excel)\nYudi Latif, EMP-106, IT, PT BPS\nSiti Aminah, EMP-107, Finance, PT BPS"}
                             className="w-full px-3 py-2 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs font-mono-num resize-y"
                           />
                           <div className="grid grid-cols-2 gap-2">
@@ -815,9 +821,8 @@ export default function SpinningWheelPage() {
                       {addMode === "excel" && (
                         <div className="space-y-2.5">
                           <div className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                            Unggah file <strong>.xlsx / .xls / .csv</strong> dengan kolom{" "}
-                            <span className="text-[#F3DC94]">Nama Peserta</span> (dan opsional{" "}
-                            <span className="text-[#F3DC94]">Department, Kupon, Bobot</span>).
+                            Unggah file <strong>.xlsx / .xls / .csv</strong> dengan 4 kolom:{" "}
+                            <span className="text-[#F3DC94]">Nama, ID, Bagian, PT</span>.
                           </div>
 
                           <label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)] cursor-pointer">
@@ -859,72 +864,56 @@ export default function SpinningWheelPage() {
                         </div>
                       )}
 
-                      {/* MODE C: SINGLE PARTICIPANT ADD */}
+                      {/* MODE C: SINGLE PARTICIPANT ADD (Nama, ID, Bagian, PT) */}
                       {addMode === "single" && (
-                        <form onSubmit={handleAddSingle} className="space-y-2.5">
-                          <div className="grid grid-cols-2 gap-2">
+                        <form onSubmit={handleAddSingle} className="space-y-2">
+                          <div className="grid grid-cols-2 gap-1.5">
                             <input
                               type="text"
                               value={newName}
                               onChange={(e) => setNewName(e.target.value)}
-                              placeholder="Nama Peserta *"
-                              className="px-2.5 py-2 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs"
+                              placeholder="Nama *"
+                              className="px-2.5 py-1.5 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs"
                               required
                             />
                             <input
                               type="text"
-                              value={newDept}
-                              onChange={(e) => setNewDept(e.target.value)}
-                              placeholder="Department (opsional)"
-                              className="px-2.5 py-2 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs"
+                              value={newEmpId}
+                              onChange={(e) => setNewEmpId(e.target.value)}
+                              placeholder="ID (mis. EMP-106)"
+                              className="px-2.5 py-1.5 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs font-mono-num"
                             />
                           </div>
-                          <div className="grid grid-cols-3 gap-2">
-                            <div>
-                              <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">
-                                Kupon
-                              </label>
-                              <input
-                                type="number"
-                                min={1}
-                                max={99}
-                                value={newTickets}
-                                onChange={(e) => setNewTickets(Math.max(1, Number(e.target.value) || 1))}
-                                className="w-full px-2 py-1.5 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] font-mono-num text-xs"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">
-                                Bobot
-                              </label>
-                              <input
-                                type="number"
-                                min={0.5}
-                                step={0.5}
-                                value={newWeight}
-                                onChange={(e) => setNewWeight(Math.max(0.5, Number(e.target.value) || 1))}
-                                className="w-full px-2 py-1.5 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] font-mono-num text-xs"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">
-                                Warna
-                              </label>
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="color"
-                                  value={newColor}
-                                  onChange={(e) => setNewColor(e.target.value)}
-                                  className="w-8 h-7 rounded-sm bg-transparent border border-[var(--border-subtle)] cursor-pointer"
-                                />
-                                <button
-                                  type="submit"
-                                  className="flex-1 h-7 rounded-sm lux-gold-gradient text-[#06080D] font-bold text-xs inline-flex items-center justify-center"
-                                >
-                                  <Plus className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <input
+                              type="text"
+                              value={newDept}
+                              onChange={(e) => setNewDept(e.target.value)}
+                              placeholder="Bagian / Department"
+                              className="px-2.5 py-1.5 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={newCompany}
+                              onChange={(e) => setNewCompany(e.target.value)}
+                              placeholder="PT / Perusahaan"
+                              className="px-2.5 py-1.5 rounded-sm bg-[#0B101D] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={newColor}
+                              onChange={(e) => setNewColor(e.target.value)}
+                              className="w-8 h-7 rounded-sm bg-transparent border border-[var(--border-subtle)] cursor-pointer shrink-0"
+                            />
+                            <button
+                              type="submit"
+                              className="flex-1 h-7 rounded-sm lux-gold-gradient text-[#06080D] font-bold text-xs inline-flex items-center justify-center gap-1 hover:brightness-110 transition"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              Tambah Peserta
+                            </button>
                           </div>
                         </form>
                       )}
@@ -950,7 +939,7 @@ export default function SpinningWheelPage() {
                           type="text"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Cari nama peserta atau department..."
+                          placeholder="Cari nama, ID, bagian, atau PT..."
                           className="w-full pl-8 pr-3 py-1.5 rounded-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-xs"
                         />
                       </div>
@@ -1040,7 +1029,7 @@ export default function SpinningWheelPage() {
                                 key={p.id}
                                 className="p-2.5 rounded-md bg-[#0E1526] border border-[#D4AF37]/50 space-y-2"
                               >
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-2 gap-1.5">
                                   <input
                                     type="text"
                                     value={editDraft.name}
@@ -1050,12 +1039,30 @@ export default function SpinningWheelPage() {
                                   />
                                   <input
                                     type="text"
+                                    value={editDraft.employeeId}
+                                    onChange={(e) =>
+                                      setEditDraft({ ...editDraft, employeeId: e.target.value })
+                                    }
+                                    className="px-2 py-1 rounded-sm bg-[#06080D] border border-[var(--border-subtle)] text-xs font-mono-num"
+                                    placeholder="ID"
+                                  />
+                                  <input
+                                    type="text"
                                     value={editDraft.department}
                                     onChange={(e) =>
                                       setEditDraft({ ...editDraft, department: e.target.value })
                                     }
                                     className="px-2 py-1 rounded-sm bg-[#06080D] border border-[var(--border-subtle)] text-xs"
-                                    placeholder="Department"
+                                    placeholder="Bagian"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editDraft.company}
+                                    onChange={(e) =>
+                                      setEditDraft({ ...editDraft, company: e.target.value })
+                                    }
+                                    className="px-2 py-1 rounded-sm bg-[#06080D] border border-[var(--border-subtle)] text-xs"
+                                    placeholder="PT"
                                   />
                                 </div>
                                 <div className="grid grid-cols-3 gap-2">
@@ -1151,9 +1158,8 @@ export default function SpinningWheelPage() {
                                     {p.name}
                                   </div>
                                   <div className="flex items-center gap-1.5 text-[10px] font-mono-num text-[var(--text-secondary)] truncate">
-                                    {p.department && <span className="truncate">{p.department}</span>}
-                                    {p.department && <span>•</span>}
-                                    <span className="text-[#F3DC94]">{(prob * 100).toFixed(1)}%</span>
+                                    {[p.employeeId, p.department, p.company].filter(Boolean).join(" • ") ||
+                                      `${(prob * 100).toFixed(1)}%`}
                                   </div>
                                 </div>
                               </div>
@@ -1404,14 +1410,9 @@ export default function SpinningWheelPage() {
                               />
                               <div className="min-w-0">
                                 <div className="text-sm font-bold truncate">{log.participantName}</div>
-                                {log.department && (
-                                  <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                                    {log.department}
-                                  </div>
-                                )}
-                                {log.prizeNote && (
-                                  <div className="text-xs text-[#F3DC94] mt-0.5 truncate">
-                                    Hadiah: {log.prizeNote}
+                                {(log.employeeId || log.department || log.company) && (
+                                  <div className="text-[11px] text-[#F3DC94] mt-0.5 truncate">
+                                    {[log.employeeId, log.department, log.company].filter(Boolean).join(" • ")}
                                   </div>
                                 )}
                                 <div className="text-[10.5px] font-mono-num text-[var(--text-secondary)] mt-0.5">
@@ -1486,39 +1487,40 @@ export default function SpinningWheelPage() {
                   {pendingWinner.participant.name}
                 </h2>
 
-                {pendingWinner.participant.department && (
-                  <div className="mt-1.5 text-sm font-medium text-[var(--text-secondary)]">
-                    {pendingWinner.participant.department}
+                {/* 3 Metadata Variables: ID, Bagian / Department, PT */}
+                {(pendingWinner.participant.employeeId ||
+                  pendingWinner.participant.department ||
+                  pendingWinner.participant.company) && (
+                  <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
+                    <div className="px-3 py-2.5 rounded-md bg-[var(--bg-canvas)]/75 border border-[var(--border-subtle)]">
+                      <div className="text-[9.5px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">
+                        ID
+                      </div>
+                      <div className="font-mono-num text-sm font-bold text-[#F3DC94] mt-0.5 truncate">
+                        {pendingWinner.participant.employeeId || "-"}
+                      </div>
+                    </div>
+                    <div className="px-3 py-2.5 rounded-md bg-[var(--bg-canvas)]/75 border border-[var(--border-subtle)]">
+                      <div className="text-[9.5px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">
+                        Bagian
+                      </div>
+                      <div className="text-sm font-bold text-white mt-0.5 truncate">
+                        {pendingWinner.participant.department || "-"}
+                      </div>
+                    </div>
+                    <div className="px-3 py-2.5 rounded-md bg-[var(--bg-canvas)]/75 border border-[var(--border-subtle)]">
+                      <div className="text-[9.5px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">
+                        PT
+                      </div>
+                      <div className="text-sm font-bold text-emerald-300 mt-0.5 truncate">
+                        {pendingWinner.participant.company || "-"}
+                      </div>
+                    </div>
                   </div>
                 )}
 
-                <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1 rounded-sm bg-white/5 border border-[var(--border-subtle)] text-xs font-mono-num text-[var(--text-secondary)]">
-                  <span>Putaran #{state.history.length + 1}</span>
-                  <span>•</span>
-                  <span>
-                    Sisa Kupon:{" "}
-                    <strong className="text-emerald-400">
-                      {Math.max(0, pendingWinner.participant.tickets - 1)}
-                    </strong>
-                  </span>
-                </div>
-
-                {/* Optional Prize Note Input for Committee Log */}
-                <div className="mt-6 text-left">
-                  <label className="block text-[10.5px] uppercase tracking-[0.2em] text-[var(--text-secondary)] mb-1.5">
-                    Hadiah / Catatan Undian (Opsional)
-                  </label>
-                  <input
-                    type="text"
-                    value={prizeNote}
-                    onChange={(e) => setPrizeNote(e.target.value)}
-                    placeholder="Contoh: Grand Prize — Logam Mulia 5gr"
-                    className="w-full px-3.5 py-2.5 rounded-sm bg-[#06080D]/90 border border-[var(--border-subtle)] focus:border-[#D4AF37] outline-none text-sm"
-                  />
-                </div>
-
                 {/* Action Buttons */}
-                <div className="mt-6 grid sm:grid-cols-2 gap-3">
+                <div className="mt-7 grid sm:grid-cols-2 gap-3">
                   <LuxButton
                     variant="gold"
                     onClick={() => commitWinnerDecision("continue")}
