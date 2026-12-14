@@ -78,54 +78,43 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         const outerRadius = displaySize / 2 - 28;
         const wheelRadius = outerRadius - 14;
 
-        // 1. Ambient gold radial glow behind rim
-        const halo = ctx.createRadialGradient(cx, cy, wheelRadius * 0.85, cx, cy, outerRadius + 16);
-        halo.addColorStop(0, "rgba(212, 175, 55, 0.16)");
-        halo.addColorStop(0.7, "rgba(212, 175, 55, 0.04)");
+        // 1. Subtle architectural elevation shadow behind wheel
+        const halo = ctx.createRadialGradient(cx, cy + 4, wheelRadius * 0.9, cx, cy + 4, outerRadius + 16);
+        halo.addColorStop(0, "rgba(30, 45, 69, 0.22)");
+        halo.addColorStop(0.7, "rgba(30, 45, 69, 0.06)");
         halo.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(cx, cy, outerRadius + 16, 0, TWO_PI);
+        ctx.arc(cx, cy + 4, outerRadius + 16, 0, TWO_PI);
         ctx.fill();
 
-        // 2. Outer metallic obsidian + gold bezel
-        const bezelGrad = ctx.createLinearGradient(
-          cx - outerRadius,
-          cy - outerRadius,
-          cx + outerRadius,
-          cy + outerRadius
-        );
-        bezelGrad.addColorStop(0, "#F3DC94");
-        bezelGrad.addColorStop(0.28, "#C9A136");
-        bezelGrad.addColorStop(0.5, "#6E5316");
-        bezelGrad.addColorStop(0.75, "#E2C066");
-        bezelGrad.addColorStop(1, "#8A6A22");
-
+        // 2. Outer Enterprise Navy + Brushed Gold Bezel
         ctx.beginPath();
         ctx.arc(cx, cy, outerRadius, 0, TWO_PI);
-        ctx.fillStyle = bezelGrad;
+        ctx.fillStyle = "#1E2D45";
         ctx.fill();
 
-        // Inner dark obsidian channel
+        // Crisp brushed gold outer trim ring
         ctx.beginPath();
-        ctx.arc(cx, cy, outerRadius - 4, 0, TWO_PI);
-        ctx.fillStyle = "#080C15";
-        ctx.fill();
+        ctx.arc(cx, cy, outerRadius - 2, 0, TWO_PI);
+        ctx.strokeStyle = "#C99A2E";
+        ctx.lineWidth = 3;
+        ctx.stroke();
 
-        // Inner thin gold ring
+        // Inner crisp white separator ring
         ctx.beginPath();
         ctx.arc(cx, cy, wheelRadius + 2.5, 0, TWO_PI);
-        ctx.strokeStyle = "rgba(243, 220, 148, 0.55)";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = 2.5;
         ctx.stroke();
 
         // 3. Draw Participant Segments
         if (segments.length === 0) {
           ctx.beginPath();
           ctx.arc(cx, cy, wheelRadius, 0, TWO_PI);
-          ctx.fillStyle = "#0F1523";
+          ctx.fillStyle = "#F8FAFC";
           ctx.fill();
-          ctx.fillStyle = "#94A3B8";
+          ctx.fillStyle = "#64748B";
           ctx.font = "600 16px system-ui, -apple-system, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
@@ -146,24 +135,16 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
             ctx.arc(cx, cy, wheelRadius, a0, a1);
             ctx.closePath();
 
-            if (isCrowded) {
-              ctx.fillStyle = seg.participant.color;
-            } else {
-              const sliceGrad = ctx.createRadialGradient(cx, cy, wheelRadius * 0.18, cx, cy, wheelRadius);
-              sliceGrad.addColorStop(0, seg.participant.color);
-              sliceGrad.addColorStop(0.75, seg.participant.color);
-              sliceGrad.addColorStop(1, "#090D16");
-              ctx.fillStyle = sliceGrad;
-            }
+            ctx.fillStyle = seg.participant.color;
             ctx.fill();
 
             if (isHighlighted) {
-              ctx.fillStyle = "rgba(255, 245, 200, 0.2)";
+              ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
               ctx.fill();
             }
 
-            ctx.strokeStyle = isCrowded ? "rgba(243, 220, 148, 0.25)" : "rgba(243, 220, 148, 0.45)";
-            ctx.lineWidth = isCrowded ? 0.8 : 1.5;
+            ctx.strokeStyle = isCrowded ? "rgba(255, 255, 255, 0.35)" : "rgba(255, 255, 255, 0.72)";
+            ctx.lineWidth = isCrowded ? 0.7 : 1.5;
             ctx.stroke();
 
             // Draw participant name along radius (auto-scales smoothly for large lists)
@@ -226,51 +207,52 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
           });
         }
 
-        // 5. Center Luxury Hub
+        // 5. Center Enterprise Navy & Gold Hub
         const hubR = Math.max(38, displaySize * 0.088);
-        const hubShadow = ctx.createRadialGradient(cx, cy, hubR * 0.4, cx, cy, hubR + 12);
-        hubShadow.addColorStop(0, "rgba(0,0,0,0.7)");
-        hubShadow.addColorStop(1, "rgba(0,0,0,0)");
+        const hubShadow = ctx.createRadialGradient(cx, cy, hubR * 0.5, cx, cy, hubR + 10);
+        hubShadow.addColorStop(0, "rgba(15, 23, 42, 0.35)");
+        hubShadow.addColorStop(1, "rgba(15, 23, 42, 0)");
         ctx.fillStyle = hubShadow;
         ctx.beginPath();
-        ctx.arc(cx, cy, hubR + 12, 0, TWO_PI);
+        ctx.arc(cx, cy, hubR + 10, 0, TWO_PI);
         ctx.fill();
 
-        const hubGold = ctx.createLinearGradient(cx - hubR, cy - hubR, cx + hubR, cy + hubR);
-        hubGold.addColorStop(0, "#FFF0B8");
-        hubGold.addColorStop(0.45, "#D4AF37");
-        hubGold.addColorStop(1, "#7B5B17");
+        // Crisp white outer ring + brushed gold accent
         ctx.beginPath();
         ctx.arc(cx, cy, hubR, 0, TWO_PI);
-        ctx.fillStyle = hubGold;
+        ctx.fillStyle = "#FFFFFF";
         ctx.fill();
+        ctx.strokeStyle = "#C99A2E";
+        ctx.lineWidth = 3;
+        ctx.stroke();
 
+        // Inner Deep Executive Navy core
         ctx.beginPath();
         ctx.arc(cx, cy, hubR - 5, 0, TWO_PI);
-        ctx.fillStyle = "#0B101B";
+        ctx.fillStyle = "#1E2D45";
         ctx.fill();
 
-        ctx.fillStyle = "#F3DC94";
+        ctx.fillStyle = "#FFFFFF";
         ctx.font = `800 ${Math.max(11, hubR * 0.27)}px system-ui, -apple-system, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(isSpinning ? "•••" : "PUTAR", cx, cy);
 
-        // 6. Top Golden Pointer Needle (at 12 o'clock) with spring deflection
+        // 6. Top Executive Pointer Needle (at 12 o'clock) with spring deflection
         ctx.save();
         const pivotX = cx;
         const pivotY = cy - outerRadius - 6;
         ctx.translate(pivotX, pivotY);
         ctx.rotate(-pointerKick * 0.32);
 
-        ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetY = 4;
+        ctx.shadowColor = "rgba(15, 23, 42, 0.4)";
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 3;
 
         const pGrad = ctx.createLinearGradient(-16, 0, 16, 40);
-        pGrad.addColorStop(0, "#FFF3C4");
-        pGrad.addColorStop(0.5, "#D4AF37");
-        pGrad.addColorStop(1, "#8A6619");
+        pGrad.addColorStop(0, "#E8C86B");
+        pGrad.addColorStop(0.5, "#C99A2E");
+        pGrad.addColorStop(1, "#9E761C");
 
         ctx.beginPath();
         ctx.moveTo(0, 40);
@@ -279,17 +261,17 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.closePath();
         ctx.fillStyle = pGrad;
         ctx.fill();
-        ctx.strokeStyle = "#FFF5D1";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#1E2D45";
+        ctx.lineWidth = 1.8;
         ctx.stroke();
 
         ctx.shadowBlur = 0;
         ctx.beginPath();
         ctx.arc(0, 7, 4.5, 0, TWO_PI);
-        ctx.fillStyle = "#090D16";
+        ctx.fillStyle = "#1E2D45";
         ctx.fill();
-        ctx.strokeStyle = "#F3DC94";
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 1.4;
         ctx.stroke();
 
         ctx.restore();
@@ -385,15 +367,15 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
           <canvas
             ref={canvasRef}
             style={{ width: "100%", height: "100%" }}
-            className="block drop-shadow-[0_24px_60px_rgba(0,0,0,0.75)]"
+            className="block"
           />
         </div>
 
         {/* Live pointer ticker badge beneath wheel */}
-        <div className="mt-2.5 min-h-[38px] flex items-center justify-center">
+        <div className="mt-2.5 min-h-[40px] flex items-center justify-center">
           {activeLabel && (
-            <div className="px-5 py-1.5 rounded-sm bg-[#0D1322]/90 border border-[#D4AF37]/40 text-sm sm:text-base font-bold tracking-wide text-[#F3DC94] shadow-lg max-w-[85vw] truncate">
-              {isSpinning ? "⚡ " : "🎯 "}
+            <div className="px-5 py-1.5 rounded bg-white border border-[#CBD5E1] border-t-2 border-t-[#1D6FA5] text-sm sm:text-base font-bold tracking-tight text-[#0F172A] shadow-sm max-w-[85vw] truncate">
+              <span className="text-[#C99A2E] mr-1.5">{isSpinning ? "▶" : "●"}</span>
               {activeLabel}
             </div>
           )}

@@ -57,16 +57,16 @@ export interface WheelSegment {
 }
 
 export const LUX_WHEEL_COLORS = [
-  "#C89D28", // Royal Gold
-  "#1A3A6E", // Deep Executive Navy
-  "#0F6B54", // Emerald Prestige
-  "#8C233A", // Burgundy Velvet
-  "#264D8C", // Sapphire Blue
-  "#6B3FA0", // Royal Amethyst
-  "#9E5A1E", // Burnished Bronze
-  "#166078", // Deep Teal
-  "#7A1F4B", // Imperial Plum
-  "#2E5A36", // Forest Luxe
+  "#1E7E45", // Enterprise Emerald Green
+  "#1D6FA5", // Executive Blue
+  "#C9701B", // Corporate Amber
+  "#1E2D45", // Deep Executive Navy
+  "#1A7F8A", // Slate Teal
+  "#B8242E", // Crimson Accent
+  "#4E627C", // Steel Blue-Gray
+  "#B5861D", // Brushed Gold
+  "#2B547E", // Cerulean Navy
+  "#2D6A4F", // Deep Forest
 ];
 
 export const DEFAULT_WHEEL_SETTINGS: WheelSettings = {
@@ -689,43 +689,24 @@ export async function downloadWinnerProofPng(params: {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  // 1. Deep Obsidian Luxury Background
-  const bg = ctx.createRadialGradient(W / 2, H * 0.25, 60, W / 2, H / 2, W * 0.72);
-  bg.addColorStop(0, "#152038");
-  bg.addColorStop(0.55, "#0B101D");
-  bg.addColorStop(1, "#05070D");
-  ctx.fillStyle = bg;
+  // 1. Crisp Enterprise Light Surface Background
+  ctx.fillStyle = "#EEF2F7";
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Subtle Gold Frame & Corner Accents
-  ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(32, 32, W - 64, H - 64);
+  // Main White Official Certificate Card
+  ctx.fillStyle = "#FFFFFF";
+  ctx.strokeStyle = "#CBD5E1";
+  ctx.lineWidth = 2;
+  ctx.fillRect(36, 36, W - 72, H - 72);
+  ctx.strokeRect(36, 36, W - 72, H - 72);
 
-  ctx.strokeStyle = "#F3DC94";
-  ctx.lineWidth = 4;
-  const cLen = 36;
-  // Top-left
-  ctx.beginPath();
-  ctx.moveTo(32, 32 + cLen);
-  ctx.lineTo(32, 32);
-  ctx.lineTo(32 + cLen, 32);
-  // Top-right
-  ctx.moveTo(W - 32 - cLen, 32);
-  ctx.lineTo(W - 32, 32);
-  ctx.lineTo(W - 32, 32 + cLen);
-  // Bottom-left
-  ctx.moveTo(32, H - 32 - cLen);
-  ctx.lineTo(32, H - 32);
-  ctx.lineTo(32 + cLen, H - 32);
-  // Bottom-right
-  ctx.moveTo(W - 32 - cLen, H - 32);
-  ctx.lineTo(W - 32, H - 32);
-  ctx.lineTo(W - 32, H - 32 - cLen);
-  ctx.stroke();
+  // 2. Deep Executive Navy Header Banner + Crisp Gold Accent Line
+  ctx.fillStyle = "#1E2D45";
+  ctx.fillRect(36, 36, W - 72, 128);
+  ctx.fillStyle = "#C99A2E";
+  ctx.fillRect(36, 164, W - 72, 5);
 
-  // 3. Optional BPS Logo at Top-Center
-  let headerY = 92;
+  // 3. BPS Logo on left of Navy Header
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
@@ -734,96 +715,93 @@ export async function downloadWinnerProofPng(params: {
       el.onerror = reject;
       el.src = "/logo-bps.png";
     });
-    const logoH = 56;
+    const logoH = 54;
     const logoW = (img.width / img.height) * logoH;
-    ctx.drawImage(img, W / 2 - logoW / 2, 62, logoW, logoH);
-    headerY = 148;
+    ctx.drawImage(img, 76, 73, logoW, logoH);
   } catch {
-    headerY = 104;
+    // Ignore if logo fails to load
   }
 
-  // 4. Header Labels
-  ctx.textAlign = "center";
+  // 4. Header Title inside Navy Banner
+  ctx.textAlign = "right";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#D4AF37";
-  ctx.font = "700 18px system-ui, -apple-system, sans-serif";
-  ctx.fillText("BUKTI RESMI PEMENANG UNDIAN", W / 2, headerY);
+  ctx.fillStyle = "#E8C86B";
+  ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+  ctx.fillText("BUKTI RESMI PEMENANG UNDIAN", W - 76, 86);
 
-  ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
-  ctx.font = "600 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText(eventTitle.toUpperCase(), W / 2, headerY + 36);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "700 24px system-ui, -apple-system, sans-serif";
+  ctx.fillText(eventTitle.toUpperCase(), W - 76, 122);
 
-  // Decorative gold divider
-  const divGrad = ctx.createLinearGradient(W / 2 - 220, 0, W / 2 + 220, 0);
-  divGrad.addColorStop(0, "rgba(212,175,55,0)");
-  divGrad.addColorStop(0.5, "#F3DC94");
-  divGrad.addColorStop(1, "rgba(212,175,55,0)");
-  ctx.fillStyle = divGrad;
-  ctx.fillRect(W / 2 - 220, headerY + 62, 440, 2);
+  // 5. Center Official Winner Section
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#64748B";
+  ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+  ctx.fillText("SELAMAT KEPADA PEMENANG TERPILIH", W / 2, 232);
 
-  // 5. Big Gold Winner Name
-  const nameY = headerY + 148;
-  const nameGrad = ctx.createLinearGradient(W / 2 - 300, nameY - 40, W / 2 + 300, nameY + 40);
-  nameGrad.addColorStop(0, "#F7E6AD");
-  nameGrad.addColorStop(0.5, "#D4AF37");
-  nameGrad.addColorStop(1, "#FFF2C2");
-  ctx.fillStyle = nameGrad;
-
-  let nameFontSize = 68;
+  const nameY = 310;
+  ctx.fillStyle = "#0F172A";
+  let nameFontSize = 64;
   ctx.font = `800 ${nameFontSize}px system-ui, -apple-system, sans-serif`;
-  while (nameFontSize > 34 && ctx.measureText(participant.name).width > W - 160) {
+  while (nameFontSize > 34 && ctx.measureText(participant.name).width > W - 180) {
     nameFontSize -= 2;
     ctx.font = `800 ${nameFontSize}px system-ui, -apple-system, sans-serif`;
   }
-  ctx.shadowColor = "rgba(212, 175, 55, 0.3)";
-  ctx.shadowBlur = 24;
   ctx.fillText(participant.name, W / 2, nameY);
-  ctx.shadowBlur = 0;
 
-  // 6. 3 Info Cards: ID, Bagian, PT
-  const cardW = 330;
-  const cardH = 104;
-  const gap = 24;
+  // Crisp gold underline beneath winner name
+  ctx.fillStyle = "#C99A2E";
+  ctx.fillRect(W / 2 - 110, nameY + 46, 220, 4);
+
+  // 6. 3 Enterprise KPI-style Info Cards: ID, Bagian, PT
+  const cardW = 328;
+  const cardH = 112;
+  const gap = 22;
   const startX = (W - (cardW * 3 + gap * 2)) / 2;
-  const cardY = nameY + 78;
+  const cardY = 406;
 
   const cards = [
-    { label: "ID KARYAWAN", value: participant.employeeId || "-", color: "#F3DC94" },
-    { label: "BAGIAN / DEPARTMENT", value: participant.department || "-", color: "#FFFFFF" },
-    { label: "PERUSAHAAN / PT", value: participant.company || "-", color: "#6EE7B7" },
+    { label: "ID KARYAWAN", value: participant.employeeId || "-", accent: "#1D6FA5", text: "#0F172A" },
+    { label: "BAGIAN / DEPARTMENT", value: participant.department || "-", accent: "#C99A2E", text: "#0F172A" },
+    { label: "PERUSAHAAN / PT", value: participant.company || "-", accent: "#1E7E45", text: "#1E7E45" },
   ];
 
   cards.forEach((c, idx) => {
     const x = startX + idx * (cardW + gap);
-    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-    ctx.strokeStyle = "rgba(212, 175, 55, 0.3)";
+    ctx.fillStyle = "#F8FAFC";
+    ctx.strokeStyle = "#CBD5E1";
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(x, cardY, cardW, cardH, 10);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillRect(x, cardY, cardW, cardH);
+    ctx.strokeRect(x, cardY, cardW, cardH);
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "700 13px system-ui, -apple-system, sans-serif";
-    ctx.fillText(c.label, x + cardW / 2, cardY + 32);
+    // 3px top accent stripe
+    ctx.fillStyle = c.accent;
+    ctx.fillRect(x, cardY, cardW, 3.5);
 
-    ctx.fillStyle = c.color;
+    ctx.fillStyle = "#64748B";
+    ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+    ctx.fillText(c.label, x + cardW / 2, cardY + 34);
+
+    ctx.fillStyle = c.text;
     let valFont = 22;
     ctx.font = `700 ${valFont}px system-ui, -apple-system, sans-serif`;
     while (valFont > 14 && ctx.measureText(c.value).width > cardW - 28) {
       valFont -= 1;
       ctx.font = `700 ${valFont}px system-ui, -apple-system, sans-serif`;
     }
-    ctx.fillText(c.value, x + cardW / 2, cardY + 68);
+    ctx.fillText(c.value, x + cardW / 2, cardY + 74);
   });
 
-  // 7. Footer Timestamp & Round Metadata
-  ctx.fillStyle = "#94A3B8";
-  ctx.font = "500 16px ui-monospace, monospace";
+  // 7. Footer Divider & Timestamp
+  ctx.fillStyle = "#E2E8F0";
+  ctx.fillRect(76, H - 118, W - 152, 1.5);
+
+  ctx.fillStyle = "#475569";
+  ctx.font = "600 15px ui-monospace, monospace";
   ctx.fillText(
     `Putaran #${roundNumber}  •  ${formatWinnerTimestamp(drawnAtIso)}`,
     W / 2,
-    H - 72
+    H - 78
   );
 
   // Trigger download
