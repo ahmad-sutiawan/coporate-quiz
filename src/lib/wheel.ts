@@ -666,3 +666,173 @@ export function exportWheelHistoryToXlsx(history: WheelWinnerLog[], eventTitle: 
     `riwayat-pemenang-${eventTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.xlsx`
   );
 }
+
+/**
+ * Renders a crisp High-DPI Corporate Lux PNG certificate/proof capture (1200x720)
+ * of the winning participant (Nama, ID, Bagian, PT, Event Title, Timestamp)
+ * and triggers an immediate browser download.
+ */
+export async function downloadWinnerProofPng(params: {
+  participant: WheelParticipant;
+  eventTitle: string;
+  roundNumber: number;
+  drawnAtIso: string;
+}): Promise<void> {
+  if (typeof document === "undefined") return;
+
+  const { participant, eventTitle, roundNumber, drawnAtIso } = params;
+  const W = 1200;
+  const H = 720;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  // 1. Deep Obsidian Luxury Background
+  const bg = ctx.createRadialGradient(W / 2, H * 0.25, 60, W / 2, H / 2, W * 0.72);
+  bg.addColorStop(0, "#152038");
+  bg.addColorStop(0.55, "#0B101D");
+  bg.addColorStop(1, "#05070D");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 2. Subtle Gold Frame & Corner Accents
+  ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(32, 32, W - 64, H - 64);
+
+  ctx.strokeStyle = "#F3DC94";
+  ctx.lineWidth = 4;
+  const cLen = 36;
+  // Top-left
+  ctx.beginPath();
+  ctx.moveTo(32, 32 + cLen);
+  ctx.lineTo(32, 32);
+  ctx.lineTo(32 + cLen, 32);
+  // Top-right
+  ctx.moveTo(W - 32 - cLen, 32);
+  ctx.lineTo(W - 32, 32);
+  ctx.lineTo(W - 32, 32 + cLen);
+  // Bottom-left
+  ctx.moveTo(32, H - 32 - cLen);
+  ctx.lineTo(32, H - 32);
+  ctx.lineTo(32 + cLen, H - 32);
+  // Bottom-right
+  ctx.moveTo(W - 32 - cLen, H - 32);
+  ctx.lineTo(W - 32, H - 32);
+  ctx.lineTo(W - 32, H - 32 - cLen);
+  ctx.stroke();
+
+  // 3. Optional BPS Logo at Top-Center
+  let headerY = 92;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = "anonymous";
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = "/logo-bps.png";
+    });
+    const logoH = 56;
+    const logoW = (img.width / img.height) * logoH;
+    ctx.drawImage(img, W / 2 - logoW / 2, 62, logoW, logoH);
+    headerY = 148;
+  } catch {
+    headerY = 104;
+  }
+
+  // 4. Header Labels
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#D4AF37";
+  ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+  ctx.fillText("BUKTI RESMI PEMENANG UNDIAN", W / 2, headerY);
+
+  ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
+  ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+  ctx.fillText(eventTitle.toUpperCase(), W / 2, headerY + 36);
+
+  // Decorative gold divider
+  const divGrad = ctx.createLinearGradient(W / 2 - 220, 0, W / 2 + 220, 0);
+  divGrad.addColorStop(0, "rgba(212,175,55,0)");
+  divGrad.addColorStop(0.5, "#F3DC94");
+  divGrad.addColorStop(1, "rgba(212,175,55,0)");
+  ctx.fillStyle = divGrad;
+  ctx.fillRect(W / 2 - 220, headerY + 62, 440, 2);
+
+  // 5. Big Gold Winner Name
+  const nameY = headerY + 148;
+  const nameGrad = ctx.createLinearGradient(W / 2 - 300, nameY - 40, W / 2 + 300, nameY + 40);
+  nameGrad.addColorStop(0, "#F7E6AD");
+  nameGrad.addColorStop(0.5, "#D4AF37");
+  nameGrad.addColorStop(1, "#FFF2C2");
+  ctx.fillStyle = nameGrad;
+
+  let nameFontSize = 68;
+  ctx.font = `800 ${nameFontSize}px system-ui, -apple-system, sans-serif`;
+  while (nameFontSize > 34 && ctx.measureText(participant.name).width > W - 160) {
+    nameFontSize -= 2;
+    ctx.font = `800 ${nameFontSize}px system-ui, -apple-system, sans-serif`;
+  }
+  ctx.shadowColor = "rgba(212, 175, 55, 0.3)";
+  ctx.shadowBlur = 24;
+  ctx.fillText(participant.name, W / 2, nameY);
+  ctx.shadowBlur = 0;
+
+  // 6. 3 Info Cards: ID, Bagian, PT
+  const cardW = 330;
+  const cardH = 104;
+  const gap = 24;
+  const startX = (W - (cardW * 3 + gap * 2)) / 2;
+  const cardY = nameY + 78;
+
+  const cards = [
+    { label: "ID KARYAWAN", value: participant.employeeId || "-", color: "#F3DC94" },
+    { label: "BAGIAN / DEPARTMENT", value: participant.department || "-", color: "#FFFFFF" },
+    { label: "PERUSAHAAN / PT", value: participant.company || "-", color: "#6EE7B7" },
+  ];
+
+  cards.forEach((c, idx) => {
+    const x = startX + idx * (cardW + gap);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+    ctx.strokeStyle = "rgba(212, 175, 55, 0.3)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x, cardY, cardW, cardH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = "700 13px system-ui, -apple-system, sans-serif";
+    ctx.fillText(c.label, x + cardW / 2, cardY + 32);
+
+    ctx.fillStyle = c.color;
+    let valFont = 22;
+    ctx.font = `700 ${valFont}px system-ui, -apple-system, sans-serif`;
+    while (valFont > 14 && ctx.measureText(c.value).width > cardW - 28) {
+      valFont -= 1;
+      ctx.font = `700 ${valFont}px system-ui, -apple-system, sans-serif`;
+    }
+    ctx.fillText(c.value, x + cardW / 2, cardY + 68);
+  });
+
+  // 7. Footer Timestamp & Round Metadata
+  ctx.fillStyle = "#94A3B8";
+  ctx.font = "500 16px ui-monospace, monospace";
+  ctx.fillText(
+    `Putaran #${roundNumber}  •  ${formatWinnerTimestamp(drawnAtIso)}`,
+    W / 2,
+    H - 72
+  );
+
+  // Trigger download
+  const safeName = participant.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const link = document.createElement("a");
+  link.download = `bukti-pemenang-putaran-${roundNumber}-${safeName || "peserta"}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+}

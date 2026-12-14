@@ -5,9 +5,11 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import {
+  AlertTriangle,
   ArrowDownAZ,
   ArrowLeft,
   ArrowUpZA,
+  Camera,
   Check,
   ClipboardPaste,
   Copy,
@@ -50,6 +52,7 @@ import {
   createDefaultParticipants,
   createInitialWheelState,
   downloadParticipantTemplateXlsx,
+  downloadWinnerProofPng,
   exportWheelHistoryToCsv,
   exportWheelHistoryToXlsx,
   formatWinnerTimestamp,
@@ -90,6 +93,9 @@ export default function SpinningWheelPage() {
   // Spin & Winner Modal state
   const [isSpinning, setIsSpinning] = useState(false);
   const [pendingWinner, setPendingWinner] = useState<WheelSegment | null>(null);
+  const [confirmRemoveModal, setConfirmRemoveModal] = useState(false);
+  const [autoCaptureProof, setAutoCaptureProof] = useState(true);
+  const [capturingProof, setCapturingProof] = useState(false);
   const [copiedHistory, setCopiedHistory] = useState(false);
 
   // Single Add / Inline Edit Participant state (4 variables: Nama, ID, Bagian, PT)
@@ -253,41 +259,59 @@ export default function SpinningWheelPage() {
   /**
    * Commit winner result:
    * - "continue": record winner, decrement tickets by 1 (and auto-disable if tickets === 0 when autoRemoveWinner is on)
-   * - "remove": record winner & immediately disable/remove participant from wheel
+   * - "remove": optionally download PNG proof capture, record winner in history, and permanently remove participant from list
    */
-  const commitWinnerDecision = (mode: "continue" | "remove") => {
+  const commitWinnerDecision = async (mode: "continue" | "remove", downloadProof = false) => {
     if (!pendingWinner) return;
     const part = pendingWinner.participant;
+    const drawnAtIso = new Date().toISOString();
+    const roundNumber = state.history.length + 1;
+
+    if (downloadProof) {
+      setCapturingProof(true);
+      try {
+        await downloadWinnerProofPng({
+          participant: part,
+          eventTitle: state.eventTitle,
+          roundNumber,
+          drawnAtIso,
+        });
+      } finally {
+        setCapturingProof(false);
+      }
+    }
+
     const logEntry: WheelWinnerLog = {
       id: `win-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      roundNumber: state.history.length + 1,
+      roundNumber,
       participantId: part.id,
       participantName: part.name,
       employeeId: part.employeeId,
       department: part.department,
       company: part.company,
       color: part.color,
-      drawnAt: new Date().toISOString(),
+      drawnAt: drawnAtIso,
     };
 
     setState((prev) => ({
       ...prev,
       history: [logEntry, ...prev.history],
-      participants: prev.participants.map((p) => {
-        if (p.id !== part.id) return p;
-        if (mode === "remove") {
-          return { ...p, tickets: 0, enabled: false };
-        }
-        const nextTickets = Math.max(0, p.tickets - 1);
-        const shouldDisable = prev.settings.autoRemoveWinner && nextTickets <= 0;
-        return {
-          ...p,
-          tickets: nextTickets,
-          enabled: shouldDisable ? false : p.enabled,
-        };
-      }),
+      participants:
+        mode === "remove"
+          ? prev.participants.filter((p) => p.id !== part.id)
+          : prev.participants.map((p) => {
+              if (p.id !== part.id) return p;
+              const nextTickets = Math.max(0, p.tickets - 1);
+              const shouldDisable = prev.settings.autoRemoveWinner && nextTickets <= 0;
+              return {
+                ...p,
+                tickets: nextTickets,
+                enabled: shouldDisable ? false : p.enabled,
+              };
+            }),
     }));
 
+    setConfirmRemoveModal(false);
     setPendingWinner(null);
   };
 
@@ -1523,18 +1547,106 @@ export default function SpinningWheelPage() {
                 <div className="mt-7 grid sm:grid-cols-2 gap-3">
                   <LuxButton
                     variant="gold"
-                    onClick={() => commitWinnerDecision("continue")}
+                    onClick={() => commitWinnerDecision("continue", false)}
                     className="w-full py-3.5 text-xs font-extrabold uppercase tracking-[0.14em]"
                   >
                     Tutup &amp; Lanjut
                   </LuxButton>
                   <LuxButton
                     variant="outline"
-                    onClick={() => commitWinnerDecision("remove")}
+                    onClick={() => {
+                      setAutoCaptureProof(true);
+                      setConfirmRemoveModal(true);
+                    }}
                     className="w-full py-3.5 text-xs font-bold uppercase tracking-[0.14em] border-rose-500/45 text-rose-300 hover:bg-rose-500/15"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Peserta Ini
+                  </LuxButton>
+                </div>
+              </LuxCard>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* CONFIRMATION POPUP: REMOVE WINNER & DOWNLOAD PROOF CAPTURE */}
+      <AnimatePresence>
+        {pendingWinner && confirmRemoveModal && (
+          <motion.div
+            key="confirm-remove-winner-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0, y: 16 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              className="w-full max-w-md"
+            >
+              <LuxCard variant="default" corners className="p-6 space-y-5 border-rose-500/40">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-lg bg-rose-500/15 border border-rose-500/40 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5 text-rose-400" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-extrabold text-white">
+                      Konfirmasi Hapus Peserta
+                    </h3>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                      Karyawan{" "}
+                      <strong className="text-[#F3DC94]">{pendingWinner.participant.name}</strong>
+                      {pendingWinner.participant.employeeId
+                        ? ` (${pendingWinner.participant.employeeId})`
+                        : ""}{" "}
+                      akan <strong>dihapus dari daftar peserta undian</strong> agar tidak terpilih
+                      kembali, dan data kemenangannya tetap tersimpan di Riwayat Pemenang.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Proof Capture Download Toggle */}
+                <label className="flex items-start gap-3 p-3.5 rounded-md bg-[#D4AF37]/10 border border-[#D4AF37]/35 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoCaptureProof}
+                    onChange={(e) => setAutoCaptureProof(e.target.checked)}
+                    className="mt-0.5 accent-[#D4AF37] w-4 h-4 shrink-0"
+                  />
+                  <div className="text-xs">
+                    <div className="font-bold text-[#F3DC94] flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Unduh Bukti Capture Pemenang (.PNG)</span>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      Otomatis menyimpan sertifikat gambar bukti pemenang (Nama, ID, Bagian, PT &amp;
+                      waktu undian) ke perangkat Anda.
+                    </div>
+                  </div>
+                </label>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <LuxButton
+                    variant="outline"
+                    disabled={capturingProof}
+                    onClick={() => setConfirmRemoveModal(false)}
+                    className="w-full py-3 text-xs font-semibold uppercase tracking-wider"
+                  >
+                    Batal
+                  </LuxButton>
+                  <LuxButton
+                    variant="gold"
+                    disabled={capturingProof}
+                    onClick={() => commitWinnerDecision("remove", autoCaptureProof)}
+                    className="w-full py-3 text-xs font-extrabold uppercase tracking-wider"
+                  >
+                    {capturingProof
+                      ? "Mengunduh..."
+                      : autoCaptureProof
+                        ? "Unduh Bukti & Hapus"
+                        : "Ya, Hapus Peserta"}
                   </LuxButton>
                 </div>
               </LuxCard>
