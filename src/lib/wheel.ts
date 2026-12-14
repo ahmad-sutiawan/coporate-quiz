@@ -69,10 +69,21 @@ export const LUX_WHEEL_COLORS = [
 export const DEFAULT_WHEEL_SETTINGS: WheelSettings = {
   autoRemoveWinner: true,
   probabilityMode: "weight",
-  spinDurationSec: 6.5,
+  spinDurationSec: 11,
   soundEnabled: true,
   showTicketsOnWheel: false,
 };
+
+/**
+ * Detects whether a string looks like an Employee ID / NIP / NIK / Code
+ * (e.g. "EMP-106", "BPS001", "19870512", "K-042") rather than a human name.
+ */
+export function looksLikeParticipantId(value: string): boolean {
+  const s = value.trim();
+  if (!s || /\s/.test(s)) return false;
+  // Pure digits (2+) OR short letter prefix + digits (with optional - / _)
+  return /^(?:\d{2,}|[A-Za-z]{1,6}[-_/]?\d{1,12}(?:[-_/][A-Za-z0-9]+)?)$/.test(s);
+}
 
 export function createDefaultParticipants(): WheelParticipant[] {
   const sample = [
@@ -227,7 +238,7 @@ export function pickWeightedSpinTarget(
   const desiredMod = normalizeAngle(POINTER_ANGLE - targetLocalAngle);
   const currentMod = normalizeAngle(currentRotation);
   const deltaMod = normalizeAngle(desiredMod - currentMod);
-  const fullSpins = 6 + Math.floor(randomFn() * 4);
+  const fullSpins = 10 + Math.floor(randomFn() * 5); // 10..14 full rotations for long dramatic spin
 
   const targetRotation = currentRotation + fullSpins * TWO_PI + deltaMod;
 
@@ -276,24 +287,43 @@ export function parseBulkParticipants(
       parts = [cleaned];
     }
 
-    const name = parts[0]?.trim();
-    if (!name) return;
-
     // Skip obvious header line if pasted directly from Excel
-    const lowerName = name.toLowerCase();
+    const lowerFirst = (parts[0] || "").toLowerCase();
+    const lowerSecond = (parts[1] || "").toLowerCase();
     if (
       idx === 0 &&
-      (lowerName === "nama" ||
-        lowerName === "nama peserta" ||
-        lowerName === "name" ||
-        lowerName === "peserta")
+      (["nama", "nama peserta", "name", "peserta", "id", "nip", "nik", "emp", "no", "no.", "kode"].includes(
+        lowerFirst
+      ) ||
+        ["nama", "nama peserta", "name", "peserta"].includes(lowerSecond))
     ) {
       return;
     }
 
-    const department = parts[1]?.trim() || "";
-    const parsedTickets = parts[2] ? Math.max(1, Number(parts[2]) || 1) : 1;
-    const parsedWeight = parts[3] ? Math.max(0.1, Number(parts[3]) || 1) : 1;
+    // Smart swap: if col 0 is an Employee ID (e.g. "EMP-106") and col 1 is the Person's Name ("Yudi Latif"),
+    // ensure Name is the primary display title and ID (plus optional dept) is the subtitle!
+    let name = parts[0]?.trim() || "";
+    let department = parts[1]?.trim() || "";
+    let ticketIdx = 2;
+    let weightIdx = 3;
+
+    if (parts.length >= 2 && looksLikeParticipantId(name) && !looksLikeParticipantId(department)) {
+      const idCode = name;
+      name = department;
+      const extraDept = parts[2]?.trim() || "";
+      if (extraDept && Number.isNaN(Number(extraDept))) {
+        department = `${idCode} • ${extraDept}`;
+        ticketIdx = 3;
+        weightIdx = 4;
+      } else {
+        department = idCode;
+      }
+    }
+
+    if (!name) return;
+
+    const parsedTickets = parts[ticketIdx] ? Math.max(1, Number(parts[ticketIdx]) || 1) : 1;
+    const parsedWeight = parts[weightIdx] ? Math.max(0.1, Number(parts[weightIdx]) || 1) : 1;
 
     result.push({
       id: `part-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -326,29 +356,71 @@ export function parseParticipantsFromExcelBuffer(
   const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
   if (rows.length === 0) return [];
 
-  // Detect header row
-  const firstRow = (rows[0] || []).map((c) => String(c ?? "").trim().toLowerCase());
+  // Detect header row (cells containing digits like "EMP-106" are data, never headers!)
+  const firstRowRaw = (rows[0] || []).map((c) => String(c ?? "").trim());
+  const firstRow = firstRowRaw.map((c) => c.toLowerCase());
+  const isHeaderCandidate = (val: string) => Boolean(val) && !/\d/.test(val);
+
   const nameKeywords = ["nama", "name", "peserta", "participant", "karyawan", "pegawai"];
+  const idKeywords = ["id", "nip", "nik", "emp", "kode", "code", "badge", "induk"];
   const deptKeywords = ["department", "departemen", "divisi", "unit", "bagian", "instansi", "jabatan"];
   const ticketKeywords = ["kupon", "tiket", "ticket", "kesempatan", "stok"];
   const weightKeywords = ["bobot", "weight", "peluang"];
 
-  let nameCol = firstRow.findIndex((h) => nameKeywords.some((k) => h.includes(k)));
-  let deptCol = firstRow.findIndex((h) => deptKeywords.some((k) => h.includes(k)));
-  const ticketCol = firstRow.findIndex((h) => ticketKeywords.some((k) => h.includes(k)));
-  const weightCol = firstRow.findIndex((h) => weightKeywords.some((k) => h.includes(k)));
+  let nameCol = firstRow.findIndex(
+    (h) => isHeaderCandidate(h) && nameKeywords.some((k) => h.includes(k))
+  );
+  let idCol = firstRow.findIndex(
+    (h, i) =>
+      i !== nameCol &&
+      isHeaderCandidate(h) &&
+      idKeywords.some((k) => h === k || h.includes(k))
+  );
+  let deptCol = firstRow.findIndex(
+    (h, i) =>
+      i !== nameCol &&
+      i !== idCol &&
+      isHeaderCandidate(h) &&
+      deptKeywords.some((k) => h.includes(k))
+  );
+  const ticketCol = firstRow.findIndex(
+    (h) => isHeaderCandidate(h) && ticketKeywords.some((k) => h.includes(k))
+  );
+  const weightCol = firstRow.findIndex(
+    (h) => isHeaderCandidate(h) && weightKeywords.some((k) => h.includes(k))
+  );
 
-  const hasHeader = nameCol !== -1 || deptCol !== -1 || firstRow[0] === "no";
+  const hasHeader =
+    nameCol !== -1 || idCol !== -1 || deptCol !== -1 || firstRow[0] === "no" || firstRow[0] === "no.";
+
   if (nameCol === -1) {
-    // If Col A looks like "No" / numbers, use Col B; otherwise Col A
-    nameCol = firstRow[0] === "no" || firstRow[0] === "no." ? 1 : 0;
+    // Pick first column that is NOT "no" and NOT an ID column
+    const startSearch = firstRow[0] === "no" || firstRow[0] === "no." ? 1 : 0;
+    const sampleDataRow = (hasHeader ? rows[1] : rows[0]) || [];
+    const colAVal = String(sampleDataRow[startSearch] ?? "").trim();
+    const colBVal = String(sampleDataRow[startSearch + 1] ?? "").trim();
+
+    if (
+      (idCol === startSearch || looksLikeParticipantId(colAVal)) &&
+      colBVal &&
+      !looksLikeParticipantId(colBVal)
+    ) {
+      idCol = startSearch;
+      nameCol = startSearch + 1;
+    } else {
+      nameCol = startSearch;
+    }
   }
-  if (deptCol === -1 && nameCol + 1 < firstRow.length && !hasHeader) {
-    deptCol = nameCol + 1;
-  } else if (deptCol === -1 && hasHeader) {
-    // Check if there's an adjacent text column after nameCol
-    if (nameCol + 1 < firstRow.length && nameCol + 1 !== ticketCol && nameCol + 1 !== weightCol) {
-      deptCol = nameCol + 1;
+
+  if (deptCol === -1) {
+    const candidate = nameCol + 1;
+    if (
+      candidate < firstRow.length &&
+      candidate !== idCol &&
+      candidate !== ticketCol &&
+      candidate !== weightCol
+    ) {
+      deptCol = candidate;
     }
   }
 
@@ -359,10 +431,23 @@ export function parseParticipantsFromExcelBuffer(
   for (let r = startRow; r < rows.length; r++) {
     const row = rows[r];
     if (!Array.isArray(row)) continue;
-    const rawName = String(row[nameCol] ?? "").trim();
+    let rawName = String(row[nameCol] ?? "").trim();
+    const rawId = idCol >= 0 ? String(row[idCol] ?? "").trim() : "";
+    let rawDept = deptCol >= 0 ? String(row[deptCol] ?? "").trim() : "";
+
+    // Final safety swap if rawName still looks like an ID while rawDept is a human name
+    if (looksLikeParticipantId(rawName) && rawDept && !looksLikeParticipantId(rawDept)) {
+      const tmp = rawName;
+      rawName = rawDept;
+      rawDept = tmp;
+    }
+
     if (!rawName) continue;
 
-    const department = deptCol >= 0 ? String(row[deptCol] ?? "").trim() : "";
+    const subtitleParts = [rawId, rawDept].filter(
+      (v, i, arr) => Boolean(v) && v !== rawName && arr.indexOf(v) === i
+    );
+    const department = subtitleParts.join(" • ");
     const tickets = ticketCol >= 0 ? Math.max(1, Number(row[ticketCol]) || 1) : 1;
     const weight = weightCol >= 0 ? Math.max(0.1, Number(row[weightCol]) || 1) : 1;
 
@@ -410,20 +495,35 @@ export function loadWheelState(): WheelPersistedState {
         typeof parsed.eventTitle === "string" && parsed.eventTitle.trim()
           ? parsed.eventTitle
           : "Undian Doorprize Resmi BPS",
-      participants: parsed.participants.map((p, idx) => ({
-        id: String(p.id || `part-${idx}`),
-        name: String(p.name || `Peserta ${idx + 1}`),
-        department: String(p.department || ""),
-        color: String(p.color || LUX_WHEEL_COLORS[idx % LUX_WHEEL_COLORS.length]),
-        tickets: Math.max(0, Number(p.tickets) || 0),
-        initialTickets: Math.max(1, Number(p.initialTickets) || Math.max(1, Number(p.tickets) || 1)),
-        weight: Math.max(0.1, Number(p.weight) || 1),
-        enabled: Boolean(p.enabled ?? true),
-      })),
+      participants: parsed.participants.map((p, idx) => {
+        let name = String(p.name || `Peserta ${idx + 1}`);
+        let department = String(p.department || "");
+        // Auto-repair previously imported entries where ID (e.g. "EMP-106") landed in `name`
+        if (looksLikeParticipantId(name) && department && !looksLikeParticipantId(department)) {
+          const tmp = name;
+          name = department;
+          department = tmp;
+        }
+        return {
+          id: String(p.id || `part-${idx}`),
+          name,
+          department,
+          color: String(p.color || LUX_WHEEL_COLORS[idx % LUX_WHEEL_COLORS.length]),
+          tickets: Math.max(0, Number(p.tickets) || 0),
+          initialTickets: Math.max(1, Number(p.initialTickets) || Math.max(1, Number(p.tickets) || 1)),
+          weight: Math.max(0.1, Number(p.weight) || 1),
+          enabled: Boolean(p.enabled ?? true),
+        };
+      }),
       history: Array.isArray(parsed.history) ? parsed.history : [],
       settings: {
         ...DEFAULT_WHEEL_SETTINGS,
         ...(parsed.settings ?? {}),
+        // Smoothly upgrade old 6.5s default to new 11s dramatic slow-motion default
+        spinDurationSec:
+          parsed.settings?.spinDurationSec === 6.5
+            ? DEFAULT_WHEEL_SETTINGS.spinDurationSec
+            : (parsed.settings?.spinDurationSec ?? DEFAULT_WHEEL_SETTINGS.spinDurationSec),
       },
     };
   } catch {

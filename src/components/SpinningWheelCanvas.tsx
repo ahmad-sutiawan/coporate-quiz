@@ -321,7 +321,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
       const startRotation = rotationRef.current;
       const { winnerSegment, targetRotation } = pickWeightedSpinTarget(segments, startRotation);
       const totalDelta = targetRotation - startRotation;
-      const durationMs = Math.max(3000, Math.min(12000, spinDurationSec * 1000));
+      const durationMs = Math.max(5000, Math.min(22000, spinDurationSec * 1000));
       const startTime = performance.now();
 
       onSpinStart();
@@ -330,12 +330,13 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         const elapsed = now - startTime;
         const t = Math.min(1, elapsed / durationMs);
 
-        const eased = 1 - Math.pow(1 - t, 4.2);
+        // Quintic ease-out (power 5.2): blazing launch, then a long suspenseful slow-motion crawl to a stop
+        const eased = 1 - Math.pow(1 - t, 5.2);
         const currentRot = startRotation + totalDelta * eased;
         rotationRef.current = currentRot;
 
-        const speedRatio = Math.pow(1 - t, 3.2);
-        pointerKickRef.current *= 0.8;
+        const speedRatio = Math.pow(1 - t, 4.2);
+        pointerKickRef.current *= 0.84;
 
         const hit = getSegmentAtRotation(segments, currentRot);
         if (hit && hit.index !== lastSegIdxRef.current) {

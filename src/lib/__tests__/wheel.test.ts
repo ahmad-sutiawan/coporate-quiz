@@ -79,6 +79,26 @@ describe("Spinning Wheel Participant Engine", () => {
     expect(imported[1]).toMatchObject({ name: "Gita", department: "Legal", tickets: 1, weight: 1 });
   });
 
+  it("smartly places Person Name as primary display name even when ID (e.g. EMP-106) is in column 1", () => {
+    const raw = ["EMP-106\tYudi Latif", "EMP-107, Siti Aminah, Finance"].join("\n");
+    const parsed = parseBulkParticipants(raw);
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]).toMatchObject({ name: "Yudi Latif", department: "EMP-106" });
+    expect(parsed[1]).toMatchObject({ name: "Siti Aminah", department: "EMP-107 • Finance" });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["EMP-106", "Yudi Latif"],
+      ["EMP-108", "Rina Kusuma"],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const imported = parseParticipantsFromExcelBuffer(out);
+    expect(imported).toHaveLength(2);
+    expect(imported[0]).toMatchObject({ name: "Yudi Latif", department: "EMP-106" });
+    expect(imported[1]).toMatchObject({ name: "Rina Kusuma", department: "EMP-108" });
+  });
+
   it("always lands the 12 o'clock pointer strictly inside the chosen winning participant across 200 consecutive spins", () => {
     const list = createDefaultParticipants();
     const segments = computeWheelSegments(list, "weight");
