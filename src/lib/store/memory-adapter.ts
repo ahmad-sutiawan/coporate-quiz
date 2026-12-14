@@ -18,6 +18,8 @@ import {
 } from "@/lib/store/types";
 import type {
   ActiveRoomSummary,
+  AdminUserPublic,
+  AdminUserRecord,
   AnswerRecord,
   LeaderboardEntry,
   PlayerPersonalState,
@@ -44,6 +46,7 @@ interface MemoryRoom {
 export class MemoryStoreAdapter implements QuizStoreAdapter {
   readonly adapterName = "memory" as const;
   private rooms = new Map<string, MemoryRoom>();
+  private adminUsers = new Map<string, AdminUserRecord>();
   private lastSweepAt = Date.now();
 
   private sweepIfNeeded(): void {
@@ -698,5 +701,51 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       players,
       answersByQuestion,
     };
+  }
+
+  async listAdminUsers(): Promise<AdminUserPublic[]> {
+    return Array.from(this.adminUsers.values())
+      .map(({ passwordHash: _ignored, ...pub }) => {
+        void _ignored;
+        return pub;
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async getAdminUserByUsername(username: string): Promise<AdminUserRecord | null> {
+    return this.adminUsers.get(username.trim().toLowerCase()) ?? null;
+  }
+
+  async createAdminUser(input: {
+    username: string;
+    displayName: string;
+    passwordHash: string;
+    createdBy: string;
+  }): Promise<{ ok: boolean; error?: string; user?: AdminUserPublic }> {
+    const key = input.username.trim().toLowerCase();
+    if (this.adminUsers.has(key)) {
+      return { ok: false, error: `Username "${key}" sudah terdaftar.` };
+    }
+    const record: AdminUserRecord = {
+      username: key,
+      displayName: input.displayName.trim(),
+      role: "ADMIN",
+      passwordHash: input.passwordHash,
+      createdBy: input.createdBy,
+      createdAt: Date.now(),
+    };
+    this.adminUsers.set(key, record);
+    const { passwordHash: _ignored, ...pub } = record;
+    void _ignored;
+    return { ok: true, user: pub };
+  }
+
+  async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
+    const key = username.trim().toLowerCase();
+    if (!this.adminUsers.has(key)) {
+      return { ok: false, error: "Akun admin tidak ditemukan." };
+    }
+    this.adminUsers.delete(key);
+    return { ok: true };
   }
 }

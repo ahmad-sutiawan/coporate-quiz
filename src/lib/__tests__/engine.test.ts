@@ -4,9 +4,11 @@ import {
   QuestionSchema,
   computeAccessGrantKey,
   generateAccessCode,
+  hashPassword,
   sanitizeDisplayName,
   sha256Hex,
   signSessionToken,
+  verifyPasswordHash,
   verifySessionToken,
 } from "@/lib/security";
 import { MemoryStoreAdapter } from "@/lib/store/memory-adapter";
@@ -301,5 +303,37 @@ describe("SqliteStoreAdapter (WAL Mode) — Persistent 2,000-Participant Concurr
     ).toBe(true);
     expect(meta.phase).toBe("PODIUM");
     expect(meta.phaseEndsAt).toBe(0);
+  });
+
+  it("creates, verifies PBKDF2 password, lists, and deletes additional Admin accounts in SQLite", async () => {
+    const store = new SqliteStoreAdapter(":memory:");
+    const hash = await hashPassword("PanitiaBPS2026!");
+    expect(await verifyPasswordHash("PanitiaBPS2026!", hash)).toBe(true);
+    expect(await verifyPasswordHash("WrongPassword", hash)).toBe(false);
+
+    const created = await store.createAdminUser({
+      username: "panitia_hr",
+      displayName: "Panitia HRD",
+      passwordHash: hash,
+      createdBy: "admin",
+    });
+    expect(created.ok).toBe(true);
+
+    // Duplicate rejected
+    const dup = await store.createAdminUser({
+      username: "panitia_hr",
+      displayName: "Duplikat",
+      passwordHash: hash,
+      createdBy: "admin",
+    });
+    expect(dup.ok).toBe(false);
+
+    const list = await store.listAdminUsers();
+    expect(list.length).toBe(1);
+    expect(list[0].username).toBe("panitia_hr");
+
+    const del = await store.deleteAdminUser("panitia_hr");
+    expect(del.ok).toBe(true);
+    expect((await store.listAdminUsers()).length).toBe(0);
   });
 });

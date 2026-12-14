@@ -1,5 +1,7 @@
 import type {
   ActiveRoomSummary,
+  AdminUserPublic,
+  AdminUserRecord,
   AnswerRecord,
   LeaderboardEntry,
   PlayerPersonalState,
@@ -94,6 +96,17 @@ export interface QuizStoreAdapter {
   getQuestionsForHost(pin: string): Promise<Question[] | null>;
   listActiveRooms(): Promise<ActiveRoomSummary[]>;
   exportFullSession(pin: string): Promise<RoomExportData | null>;
+
+  // Multi-admin account management
+  listAdminUsers(): Promise<AdminUserPublic[]>;
+  getAdminUserByUsername(username: string): Promise<AdminUserRecord | null>;
+  createAdminUser(input: {
+    username: string;
+    displayName: string;
+    passwordHash: string;
+    createdBy: string;
+  }): Promise<{ ok: boolean; error?: string; user?: AdminUserPublic }>;
+  deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }>;
 }
 
 export function toPublicQuestion(q: Question, index: number): PublicQuestion {

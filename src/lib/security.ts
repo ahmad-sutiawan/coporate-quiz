@@ -134,6 +134,63 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * PBKDF2-SHA256 password hashing (100,000 iterations + 16-byte random salt)
+ * using Web Crypto API (works identically on Node VPS & Vercel Edge/Serverless).
+ */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100_000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  const saltHex = Array.from(salt)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const hashHex = Array.from(new Uint8Array(derived))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `pbkdf2$${saltHex}$${hashHex}`;
+}
+
+export async function verifyPasswordHash(password: string, stored: string): Promise<boolean> {
+  const parts = stored.split("$");
+  if (parts.length !== 3 || parts[0] !== "pbkdf2") return false;
+  const [, saltHex, expectedHex] = parts;
+  if (!saltHex || !expectedHex || saltHex.length % 2 !== 0) return false;
+
+  const salt = new Uint8Array(saltHex.length / 2);
+  for (let i = 0; i < salt.length; i++) {
+    salt[i] = parseInt(saltHex.slice(i * 2, i * 2 + 2), 16);
+  }
+
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100_000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  const actualHex = Array.from(new Uint8Array(derived))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return constantTimeEqual(actualHex, expectedHex);
+}
+
 export function generateId(prefix = "id"): string {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);
@@ -303,6 +360,18 @@ export const SubmitAnswerBodySchema = z.object({
   textAnswer: z.string().max(200).optional(),
   tabSwitches: z.number().int().min(0).max(500).optional(),
   clientElapsedMs: z.number().int().min(0).max(300_000).optional(),
+});
+
+export const CreateAdminUserSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3, "Username minimal 3 karakter")
+    .max(32, "Username maksimal 32 karakter")
+    .regex(/^[a-z0-9_.-]+$/, "Username hanya boleh huruf kecil, angka, titik, strip, atau underscore"),
+  displayName: z.string().trim().min(2, "Nama tampilan minimal 2 karakter").max(60),
+  password: z.string().min(8, "Password minimal 8 karakter").max(128),
 });
 
 export const HostActionBodySchema = z.object({

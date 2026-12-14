@@ -221,6 +221,18 @@ export interface ActiveRoomSummary {
   createdAt: number;
 }
 
+export interface AdminUserPublic {
+  username: string;
+  displayName: string;
+  role: "SUPER_ADMIN" | "ADMIN";
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface AdminUserRecord extends AdminUserPublic {
+  passwordHash: string;
+}
+
 export interface RoomExportData {
   meta: Omit<RoomMeta, "hostTokenHash" | "accessGrantKey">;
   generatedAt: number;

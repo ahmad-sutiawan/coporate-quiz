@@ -20,6 +20,8 @@ import {
 } from "@/lib/store/types";
 import type {
   ActiveRoomSummary,
+  AdminUserPublic,
+  AdminUserRecord,
   AnswerRecord,
   LeaderboardEntry,
   PlayerPersonalState,
@@ -42,6 +44,7 @@ interface RedisDriver {
   del(key: string): Promise<void>;
   hget(key: string, field: string): Promise<string | null>;
   hset(key: string, field: string, value: string): Promise<void>;
+  hdel(key: string, field: string): Promise<number>;
   hsetnx(key: string, field: string, value: string): Promise<number>;
   hgetall(key: string): Promise<Record<string, string>>;
   hlen(key: string): Promise<number>;
@@ -85,6 +88,9 @@ function createUpstashDriver(): RedisDriver {
     },
     async hset(key, field, value) {
       await client.hset(key, { [field]: value });
+    },
+    async hdel(key, field) {
+      return await client.hdel(key, field);
     },
     async hsetnx(key, field, value) {
       return await client.hsetnx(key, field, value);
@@ -175,6 +181,9 @@ function createIORedisDriver(): RedisDriver {
     async hset(key, field, value) {
       await client.hset(key, field, value);
     },
+    async hdel(key, field) {
+      return await client.hdel(key, field);
+    },
     async hsetnx(key, field, value) {
       return await client.hsetnx(key, field, value);
     },
@@ -231,6 +240,7 @@ function createIORedisDriver(): RedisDriver {
 }
 
 const kActivePins = "bpsquiz:active_pins";
+const kAdminUsers = "bpsquiz:admin_users";
 const kMeta = (pin: string) => `bpsquiz:${pin}:meta`;
 const kQuestions = (pin: string) => `bpsquiz:${pin}:questions`;
 const kWhitelist = (pin: string) => `bpsquiz:${pin}:whitelist`;
@@ -921,5 +931,54 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
       players,
       answersByQuestion,
     };
+  }
+
+  async listAdminUsers(): Promise<AdminUserPublic[]> {
+    const all = await this.redis.hgetall(kAdminUsers);
+    return Object.values(all)
+      .map((raw) => {
+        const rec = JSON.parse(raw) as AdminUserRecord;
+        const { passwordHash: _ignored, ...pub } = rec;
+        void _ignored;
+        return pub;
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async getAdminUserByUsername(username: string): Promise<AdminUserRecord | null> {
+    const raw = await this.redis.hget(kAdminUsers, username.trim().toLowerCase());
+    return raw ? (JSON.parse(raw) as AdminUserRecord) : null;
+  }
+
+  async createAdminUser(input: {
+    username: string;
+    displayName: string;
+    passwordHash: string;
+    createdBy: string;
+  }): Promise<{ ok: boolean; error?: string; user?: AdminUserPublic }> {
+    const key = input.username.trim().toLowerCase();
+    const record: AdminUserRecord = {
+      username: key,
+      displayName: input.displayName.trim(),
+      role: "ADMIN",
+      passwordHash: input.passwordHash,
+      createdBy: input.createdBy,
+      createdAt: Date.now(),
+    };
+    const inserted = await this.redis.hsetnx(kAdminUsers, key, JSON.stringify(record));
+    if (inserted === 0) {
+      return { ok: false, error: `Username "${key}" sudah terdaftar.` };
+    }
+    const { passwordHash: _ignored, ...pub } = record;
+    void _ignored;
+    return { ok: true, user: pub };
+  }
+
+  async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
+    const removed = await this.redis.hdel(kAdminUsers, username.trim().toLowerCase());
+    if (removed === 0) {
+      return { ok: false, error: "Akun admin tidak ditemukan." };
+    }
+    return { ok: true };
   }
 }

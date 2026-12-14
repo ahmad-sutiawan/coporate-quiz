@@ -14,14 +14,17 @@ import {
   Radio,
   ShieldCheck,
   Sparkles,
+  Trash2,
+  UserPlus,
   Users,
+  X,
   Zap,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
 import { QUIZ_PRESETS } from "@/data/presets";
-import type { ActiveRoomSummary } from "@/types/quiz";
+import type { ActiveRoomSummary, AdminUserPublic } from "@/types/quiz";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -32,6 +35,27 @@ export default function AdminDashboardPage() {
   const [activeRooms, setActiveRooms] = useState<ActiveRoomSummary[]>([]);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Admin Account Management state
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [adminUsers, setAdminUsers] = useState<AdminUserPublic[]>([]);
+  const [newAdminUsername, setNewAdminUsername] = useState("");
+  const [newAdminName, setNewAdminName] = useState("");
+  const [newAdminPassword, setNewAdminPassword] = useState("");
+  const [adminSaving, setAdminSaving] = useState(false);
+  const [adminMsg, setAdminMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const loadAdminUsers = async () => {
+    try {
+      const r = await fetch("/api/admin/users");
+      if (r.ok) {
+        const d = await r.json();
+        if (Array.isArray(d.users)) setAdminUsers(d.users);
+      }
+    } catch {
+      // Ignore
+    }
+  };
 
   useEffect(() => {
     fetch("/api/admin/auth/me")
@@ -50,9 +74,60 @@ export default function AdminDashboardPage() {
         .catch(() => {});
     };
     loadRooms();
+    loadAdminUsers();
     const id = setInterval(loadRooms, 5000);
     return () => clearInterval(id);
   }, []);
+
+  const handleCreateAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminSaving(true);
+    setAdminMsg(null);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: newAdminUsername.trim().toLowerCase(),
+          displayName: newAdminName.trim(),
+          password: newAdminPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAdminMsg({ type: "err", text: data.error || "Gagal membuat akun admin." });
+      } else {
+        setAdminMsg({ type: "ok", text: `Akun admin "${data.user.username}" berhasil dibuat.` });
+        setNewAdminUsername("");
+        setNewAdminName("");
+        setNewAdminPassword("");
+        await loadAdminUsers();
+      }
+    } catch {
+      setAdminMsg({ type: "err", text: "Koneksi terputus." });
+    } finally {
+      setAdminSaving(false);
+    }
+  };
+
+  const handleDeleteAdmin = async (targetUsername: string) => {
+    if (!window.confirm(`Hapus akun admin "${targetUsername}"?`)) return;
+    setAdminMsg(null);
+    try {
+      const res = await fetch(`/api/admin/users?username=${encodeURIComponent(targetUsername)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAdminMsg({ type: "err", text: data.error || "Gagal menghapus akun." });
+      } else {
+        setAdminMsg({ type: "ok", text: `Akun admin "${targetUsername}" telah dihapus.` });
+        await loadAdminUsers();
+      }
+    } catch {
+      setAdminMsg({ type: "err", text: "Koneksi terputus." });
+    }
+  };
 
   const handleLogout = async () => {
     await fetch("/api/admin/auth/logout", { method: "POST" });
@@ -102,7 +177,23 @@ export default function AdminDashboardPage() {
         <div className="max-w-6xl mx-auto px-6 h-18 flex items-center justify-between gap-4">
           <BrandMark organization="BPS QUIZ" subtitle="Admin Command Center" />
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAdminPanel((v) => !v);
+                setAdminMsg(null);
+                if (!showAdminPanel) loadAdminUsers();
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border transition cursor-pointer ${
+                showAdminPanel
+                  ? "border-[#D4AF37] bg-[#D4AF37]/15 text-[#F3DC94]"
+                  : "border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[#D4AF37]"
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Kelola Admin ({adminUsers.length || 1})</span>
+            </button>
             <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-sm border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#F3DC94] text-xs font-mono-num">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{username}</span>
@@ -226,6 +317,155 @@ export default function AdminDashboardPage() {
           <div className="px-4 py-3 rounded-md bg-rose-500/10 border border-rose-500/35 text-rose-300 text-sm">
             {error}
           </div>
+        )}
+
+        {/* Admin Account Management Panel */}
+        {showAdminPanel && (
+          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+            <LuxCard variant="gold" corners className="p-6 sm:p-7 space-y-6">
+              <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+                <div>
+                  <span className="text-[10.5px] uppercase tracking-[0.24em] text-[#D4AF37] font-semibold">
+                    Admin Access Control
+                  </span>
+                  <h2 className="font-display text-xl font-bold mt-0.5">Manajemen Akun Admin</h2>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1">
+                    Tambahkan akun panitia / host lain agar dapat login ke Portal Admin dengan kredensial masing-masing.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAdminPanel(false)}
+                  className="p-2 rounded-md border border-[var(--border-subtle)] hover:border-[#D4AF37] transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {adminMsg && (
+                <div
+                  className={`px-4 py-2.5 rounded-md text-xs border ${
+                    adminMsg.type === "ok"
+                      ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-300"
+                      : "bg-rose-500/10 border-rose-500/35 text-rose-300"
+                  }`}
+                >
+                  {adminMsg.text}
+                </div>
+              )}
+
+              <div className="grid lg:grid-cols-12 gap-6">
+                {/* Create New Admin Form */}
+                <form onSubmit={handleCreateAdmin} className="lg:col-span-5 space-y-3.5">
+                  <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#F3DC94]">
+                    Buat Akun Admin Baru
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                      Username (huruf kecil / angka) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={32}
+                      value={newAdminUsername}
+                      onChange={(e) => setNewAdminUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.-]/g, ""))}
+                      placeholder="contoh: panitia_hr"
+                      className="w-full lux-input px-3.5 py-2.5 text-sm font-mono-num"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Nama Tampilan *</label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={60}
+                      value={newAdminName}
+                      onChange={(e) => setNewAdminName(e.target.value)}
+                      placeholder="Contoh: Panitia HRD"
+                      className="w-full lux-input px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                      Password (minimal 8 karakter) *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      value={newAdminPassword}
+                      onChange={(e) => setNewAdminPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full lux-input px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <LuxButton
+                    type="submit"
+                    disabled={adminSaving}
+                    className="w-full py-2.5 text-xs uppercase tracking-[0.14em]"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{adminSaving ? "Menyimpan..." : "Tambah Akun Admin"}</span>
+                  </LuxButton>
+                </form>
+
+                {/* Admin Users List */}
+                <div className="lg:col-span-7 space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--text-secondary)]">
+                    Daftar Akun Admin Terdaftar ({adminUsers.length})
+                  </div>
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    {adminUsers.map((u) => {
+                      const isSuper = u.role === "SUPER_ADMIN";
+                      const isSelf = u.username.toLowerCase() === username.toLowerCase();
+                      return (
+                        <div
+                          key={u.username}
+                          className="flex items-center justify-between gap-3 px-4 py-3 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono-num font-bold text-white">{u.username}</span>
+                              <span
+                                className={`px-2 py-0.5 rounded-sm text-[10px] font-semibold uppercase ${
+                                  isSuper
+                                    ? "bg-[#D4AF37]/20 text-[#F3DC94] border border-[#D4AF37]/35"
+                                    : "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                                }`}
+                              >
+                                {isSuper ? "Super Admin" : "Admin"}
+                              </span>
+                              {isSelf && (
+                                <span className="text-[10px] text-emerald-400 font-semibold">(Anda)</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
+                              {u.displayName} {!isSuper && `• Dibuat oleh ${u.createdBy}`}
+                            </div>
+                          </div>
+
+                          {!isSuper && !isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAdmin(u.username)}
+                              title="Hapus akun admin"
+                              className="p-2 rounded-sm text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </LuxCard>
+          </motion.div>
         )}
 
         {/* Active Live Rooms Panel */}

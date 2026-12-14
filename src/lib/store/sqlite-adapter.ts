@@ -21,6 +21,8 @@ import {
 } from "@/lib/store/types";
 import type {
   ActiveRoomSummary,
+  AdminUserPublic,
+  AdminUserRecord,
   AnswerRecord,
   LeaderboardEntry,
   PlayerPersonalState,
@@ -124,6 +126,15 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
         choice_key TEXT NOT NULL,
         count INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (pin, question_index, choice_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS admin_users (
+        username TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'ADMIN',
+        password_hash TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL
       );
     `);
   }
@@ -856,5 +867,72 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       players,
       answersByQuestion,
     };
+  }
+
+  async listAdminUsers(): Promise<AdminUserPublic[]> {
+    const rows = this.db
+      .prepare("SELECT username, display_name, role, created_by, created_at FROM admin_users ORDER BY created_at DESC")
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      username: String(r.username),
+      displayName: String(r.display_name),
+      role: (String(r.role) as "SUPER_ADMIN" | "ADMIN") || "ADMIN",
+      createdBy: String(r.created_by),
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async getAdminUserByUsername(username: string): Promise<AdminUserRecord | null> {
+    const key = username.trim().toLowerCase();
+    const r = this.db
+      .prepare("SELECT username, display_name, role, password_hash, created_by, created_at FROM admin_users WHERE username = ?")
+      .get(key) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      username: String(r.username),
+      displayName: String(r.display_name),
+      role: (String(r.role) as "SUPER_ADMIN" | "ADMIN") || "ADMIN",
+      passwordHash: String(r.password_hash),
+      createdBy: String(r.created_by),
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async createAdminUser(input: {
+    username: string;
+    displayName: string;
+    passwordHash: string;
+    createdBy: string;
+  }): Promise<{ ok: boolean; error?: string; user?: AdminUserPublic }> {
+    const key = input.username.trim().toLowerCase();
+    const now = Date.now();
+    const res = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO admin_users (username, display_name, role, password_hash, created_by, created_at)
+         VALUES (?, ?, 'ADMIN', ?, ?, ?)`
+      )
+      .run(key, input.displayName.trim(), input.passwordHash, input.createdBy, now);
+    if (res.changes === 0) {
+      return { ok: false, error: `Username "${key}" sudah terdaftar.` };
+    }
+    return {
+      ok: true,
+      user: {
+        username: key,
+        displayName: input.displayName.trim(),
+        role: "ADMIN",
+        createdBy: input.createdBy,
+        createdAt: now,
+      },
+    };
+  }
+
+  async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
+    const key = username.trim().toLowerCase();
+    const res = this.db.prepare("DELETE FROM admin_users WHERE username = ?").run(key);
+    if (res.changes === 0) {
+      return { ok: false, error: "Akun admin tidak ditemukan." };
+    }
+    return { ok: true };
   }
 }
