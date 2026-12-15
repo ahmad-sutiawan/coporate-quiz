@@ -13,6 +13,8 @@ import {
   Crown,
   Flame,
   Lock,
+  Maximize2,
+  Minimize2,
   Music,
   Trophy,
   Users,
@@ -40,6 +42,7 @@ function StageViewInner({ pin }: { pin: string }) {
   const [joinUrl, setJoinUrl] = useState("");
   const [remainingSec, setRemainingSec] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [audioArmed, setAudioArmed] = useState(false);
   const [musicRemainingSec, setMusicRemainingSec] = useState(0);
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -116,12 +119,27 @@ function StageViewInner({ pin }: { pin: string }) {
   }, [state?.phase, audioBlocked]);
 
   useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
     return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
       soundEngine.stopPodiumBacksound();
       if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
       if (confettiIntervalRef.current) clearInterval(confettiIntervalRef.current);
     };
   }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen rejection
+    }
+  };
 
   const toggleMute = () => {
     const nextMuted = !muted;
@@ -286,13 +304,13 @@ function StageViewInner({ pin }: { pin: string }) {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="lg" />
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Audio Pre-Arm Pill (Lobby / Question / Leaderboard) */}
           {state.phase !== "PODIUM" && (
             <button
               type="button"
               onClick={handleArmAudio}
-              className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
+              className={`h-11 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
                 audioArmed
                   ? "bg-emerald-500/15 border border-emerald-500/35 text-emerald-300"
                   : "lux-gold-gradient text-[#06080D] animate-pulse"
@@ -308,7 +326,7 @@ function StageViewInner({ pin }: { pin: string }) {
             <button
               type="button"
               onClick={audioBlocked ? startTwoMinuteBacksound : toggleMute}
-              className={`px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
+              className={`h-11 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
                 audioBlocked
                   ? "lux-gold-gradient text-[#06080D] animate-pulse"
                   : "lux-card border-[#D4AF37]/40 text-[#F3DC94]"
@@ -325,43 +343,61 @@ function StageViewInner({ pin }: { pin: string }) {
             </button>
           )}
 
-          {/* Global Session Countdown Clock in Header during QUESTION */}
+          {/* Large Global Session Countdown Clock in Header during QUESTION */}
           {state.phase === "QUESTION" && state.phaseEndsAt > 0 && (
             <div
-              className={`px-5 py-2 rounded-md font-mono-num text-2xl font-extrabold flex items-center gap-2 border ${
+              className={`h-14 px-6 rounded-xl font-mono-num text-3xl sm:text-4xl font-extrabold inline-flex items-center gap-2.5 border shadow-lg ${
                 remainingSec <= 60
                   ? "bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse"
                   : "lux-gold-gradient text-[#06080D] border-transparent"
               }`}
             >
-              <Clock className="w-5 h-5" />
+              <Clock className="w-6 h-6 sm:w-7 sm:h-7" />
               <span>{formatCountdownSec(remainingSec)}</span>
             </div>
           )}
 
-          <LuxCard className="px-4 py-2 flex items-center gap-2.5" spotlight={false}>
-            <Users className="w-5 h-5 text-[#D4AF37]" />
-            <span className="font-mono-num text-xl font-bold">{state.playerCount.toLocaleString("id-ID")}</span>
-            <span className="text-[10.5px] text-[var(--text-secondary)] uppercase tracking-[0.18em] ml-1">
+          {/* Uniform Single-Line Participant Count Pill */}
+          <div className="h-11 px-4 rounded-lg lux-card inline-flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#D4AF37]" />
+            <span className="font-mono-num text-base font-bold text-white">
+              {state.playerCount.toLocaleString("id-ID")}
+            </span>
+            <span className="text-[11px] text-[var(--text-secondary)] uppercase tracking-[0.14em] font-medium">
               Peserta
             </span>
-          </LuxCard>
+          </div>
 
-          <LuxCard
-            variant="gold"
-            className="px-4 py-2 font-mono-num text-xl font-bold tracking-[0.2em] text-[#F3DC94]"
-            spotlight={false}
-          >
-            PIN {state.pin}
-          </LuxCard>
+          {/* Show Room PIN ONLY during LOBBY (hidden once quiz starts) */}
+          {state.phase === "LOBBY" && (
+            <div className="h-11 px-4 rounded-lg lux-card-gold inline-flex items-center gap-2 font-mono-num text-base font-bold tracking-[0.18em] text-[#F3DC94]">
+              <span>PIN {state.pin}</span>
+            </div>
+          )}
 
+          {/* Mute Toggle */}
           <button
             type="button"
             onClick={toggleMute}
             title={muted ? "Aktifkan Suara" : "Matikan Suara"}
-            className="p-3 rounded-md lux-card hover:border-[#D4AF37] transition cursor-pointer"
+            className="h-11 w-11 rounded-lg lux-card hover:border-[#D4AF37] inline-flex items-center justify-center transition cursor-pointer"
           >
-            {muted ? <VolumeX className="w-5 h-5 text-rose-400" /> : <Volume2 className="w-5 h-5 text-[#D4AF37]" />}
+            {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-[#D4AF37]" />}
+          </button>
+
+          {/* Fullscreen Mode Toggle (hides browser tabs & bookmarks on projector) */}
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={isFullscreen ? "Keluar Mode Layar Penuh" : "Mode Layar Penuh (Sembunyikan Tab & Bookmark)"}
+            className={`h-11 px-3.5 rounded-lg inline-flex items-center gap-2 text-xs font-semibold transition cursor-pointer ${
+              isFullscreen
+                ? "bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#F3DC94]"
+                : "lux-card hover:border-[#D4AF37] text-[var(--text-primary)]"
+            }`}
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4 text-[#D4AF37]" />}
+            <span className="hidden sm:inline">{isFullscreen ? "Keluar" : "Fullscreen"}</span>
           </button>
         </div>
       </header>
