@@ -71,13 +71,25 @@ export function useRoomSync({
 
       setAccessDenied(false);
       setState((prev) => {
+        const boardSig = (board?: RoomPublicState["leaderboard"]) =>
+          board
+            ? board
+                .map(
+                  (e) =>
+                    `${e.playerId}:${e.rank}:${e.score}:${e.correctCount}:${e.totalResponseMs}`
+                )
+                .join("|")
+            : "";
+
         if (
           prev &&
           prev.version === data.version &&
           prev.playerCount === data.playerCount &&
           prev.answeredCount === data.answeredCount &&
           prev.phase === data.phase &&
-          prev.currentQuestionIndex === data.currentQuestionIndex
+          prev.currentQuestionIndex === data.currentQuestionIndex &&
+          prev.phaseEndsAt === data.phaseEndsAt &&
+          boardSig(prev.leaderboard) === boardSig(data.leaderboard)
         ) {
           return prev;
         }
