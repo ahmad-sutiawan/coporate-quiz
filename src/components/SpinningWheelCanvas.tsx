@@ -180,7 +180,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
               ctx.fillText(label, wheelRadius - 18, showSub ? -6 : 0);
 
               if (showSub) {
-                ctx.font = `500 ${Math.max(9, fontSize * 0.64)}px "IBM Plex Mono", ui-monospace, monospace`;
+                ctx.font = `500 ${Math.max(9, fontSize * 0.64)}px "IBM Plex Sans", -apple-system, sans-serif`;
                 ctx.fillStyle = "rgba(243, 220, 148, 0.92)";
                 ctx.fillText(`Kupon: ${seg.participant.tickets}`, wheelRadius - 18, fontSize * 0.66);
               }

@@ -797,7 +797,7 @@ export async function downloadWinnerProofPng(params: {
   ctx.fillRect(76, H - 118, W - 152, 1.5);
 
   ctx.fillStyle = "#475569";
-  ctx.font = '500 15px "IBM Plex Mono", ui-monospace, monospace';
+  ctx.font = '500 15px "IBM Plex Sans", -apple-system, sans-serif';
   ctx.fillText(
     `Putaran #${roundNumber}  •  ${formatWinnerTimestamp(drawnAtIso)}`,
     W / 2,

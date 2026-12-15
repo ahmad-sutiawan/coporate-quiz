@@ -3,8 +3,8 @@
 :root {
   --font-inter: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-jakarta: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-cormorant: "IBM Plex Sans", Georgia, serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-cormorant: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --bg-canvas: #0b0f17;
   --bg-surface: #111622;
   --bg-elevated: #171e2d;
@@ -79,7 +79,7 @@ textarea {
 }
 
 .font-mono-num {
-  font-family: var(--font-mono);
+  font-family: var(--font-inter);
   font-variant-numeric: tabular-nums;
 }
 
@@ -94,7 +94,7 @@ textarea {
 }
 
 .font-java-enterprise .font-mono-num {
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
