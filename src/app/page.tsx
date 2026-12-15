@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, KeyRound, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
@@ -232,17 +231,10 @@ export default function VisitorGatePage() {
         </div>
       </section>
 
-      {/* Discreet Footer with Separate Admin Portal Entry */}
+      {/* Clean Corporate Copyright Footer (Admin Portal accessible via direct /admin URL only) */}
       <footer className="border-t border-[var(--border-subtle)] py-4 pb-safe">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
-          <span>BPS QUIZ</span>
-          <Link
-            href="/admin/login"
-            className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-[var(--text-secondary)] hover:text-[#F3DC94] transition"
-          >
-            <Lock className="w-3 h-3" />
-            <span>Admin Portal</span>
-          </Link>
+        <div className="max-w-6xl mx-auto px-6 flex items-center justify-center text-xs text-[var(--text-secondary)]">
+          <span>IT Department - BPS © {new Date().getFullYear()}</span>
         </div>
       </footer>
     </main>
