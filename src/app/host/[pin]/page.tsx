@@ -18,6 +18,7 @@ import {
   Monitor,
   Play,
   RotateCcw,
+  Settings2,
   SkipForward,
   Unlock,
   UserX,
@@ -52,6 +53,12 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
   const [exporting, setExporting] = useState(false);
   const [autoReveal, setAutoReveal] = useState(false);
   const [remainingSec, setRemainingSec] = useState(0);
+  const [editingConfig, setEditingConfig] = useState(false);
+  const [editPin, setEditPin] = useState("");
+  const [editCode, setEditCode] = useState("");
+  const [editDuration, setEditDuration] = useState(10);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [configMsg, setConfigMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const clockOffsetRef = useRef<number>(0);
   const autoRevealFiredForRef = useRef<string | null>(null);
 
@@ -165,6 +172,67 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
     );
     if (!confirmed) return;
     await sendAction("RESTART_ROOM");
+    if (data) {
+      setEditPin(data.state.pin);
+      setEditCode(data.accessCode);
+      setEditDuration(data.state.sessionDurationMin || 10);
+      setConfigMsg(null);
+      setEditingConfig(true);
+    }
+  };
+
+  const openConfigEditor = () => {
+    if (!data) return;
+    setEditPin(data.state.pin);
+    setEditCode(data.accessCode);
+    setEditDuration(data.state.sessionDurationMin || 10);
+    setConfigMsg(null);
+    setEditingConfig((v) => !v);
+  };
+
+  const handleSaveRoomConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!data) return;
+    setSavingConfig(true);
+    setConfigMsg(null);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (hostToken) headers["Authorization"] = `Bearer ${hostToken}`;
+      const cleanNewPin = editPin.replace(/\D/g, "");
+      const cleanCode = editCode.trim().toUpperCase();
+      const mins = Math.max(1, Math.min(120, Math.round(Number(editDuration) || 10)));
+
+      const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}/host`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          newPin: cleanNewPin,
+          accessCode: cleanCode,
+          sessionDurationMin: mins,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setConfigMsg({ type: "err", text: json.error || "Gagal menyimpan pengaturan." });
+        return;
+      }
+
+      if (json.pin && json.pin !== pin) {
+        if (hostToken) {
+          localStorage.setItem(`bps_quiz_host_${json.pin}`, hostToken);
+        }
+        router.replace(`/host/${json.pin}`);
+        return;
+      }
+
+      setConfigMsg({ type: "ok", text: "PIN, Kode Validator, dan Durasi sesi berhasil diperbarui." });
+      setEditingConfig(false);
+      await fetchHostData();
+    } catch {
+      setConfigMsg({ type: "err", text: "Koneksi terputus saat menyimpan pengaturan." });
+    } finally {
+      setSavingConfig(false);
+    }
   };
 
   const handleReuseInStudio = () => {
@@ -308,12 +376,122 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                   </div>
                 </div>
               </div>
-              <div className="text-xs text-[var(--text-secondary)] sm:text-right">
-                Bagikan <strong className="text-white">PIN</strong> &amp;{" "}
-                <strong className="text-[#F3DC94]">Kode Validator</strong> ini kepada peserta. Tanpa kode ini,
-                pengunjung tidak dapat mengakses sesi.
+              <div className="flex flex-col sm:items-end gap-2">
+                {state.phase === "LOBBY" ? (
+                  <LuxButton
+                    type="button"
+                    variant="outline"
+                    onClick={openConfigEditor}
+                    className="px-3.5 py-2 text-xs"
+                  >
+                    <Settings2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>{editingConfig ? "Tutup Pengaturan" : "Atur PIN, Kode & Waktu"}</span>
+                  </LuxButton>
+                ) : (
+                  <div className="text-xs text-[var(--text-secondary)] sm:text-right">
+                    Bagikan <strong className="text-white">PIN</strong> &amp;{" "}
+                    <strong className="text-[#F3DC94]">Kode Validator</strong> ini kepada peserta. Tanpa kode ini,
+                    pengunjung tidak dapat mengakses sesi.
+                  </div>
+                )}
               </div>
             </div>
+
+            {state.phase === "LOBBY" && editingConfig && (
+              <form
+                onSubmit={handleSaveRoomConfig}
+                className="mt-4 pt-4 border-t border-[var(--border-subtle)] space-y-3"
+              >
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.18em] text-[var(--text-secondary)] mb-1">
+                      PIN Ruangan (6 Digit)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={editPin}
+                      onChange={(e) => setEditPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="6 digit angka"
+                      className="w-full lux-input px-3 py-2 font-mono-num text-sm tracking-[0.16em]"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.18em] text-[var(--text-secondary)] mb-1">
+                      Kode Validator
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={editCode}
+                      onChange={(e) => setEditCode(e.target.value.toUpperCase())}
+                      placeholder="Contoh: DUFAN2026"
+                      className="w-full lux-input px-3 py-2 font-mono-num text-sm uppercase tracking-[0.1em]"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.18em] text-[var(--text-secondary)] mb-1">
+                      Durasi Sesi (Menit)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={editDuration}
+                      onChange={(e) => setEditDuration(Math.max(1, Math.min(120, Number(e.target.value) || 10)))}
+                      className="w-full lux-input px-3 py-2 font-mono-num text-sm font-bold"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {configMsg && (
+                  <div
+                    className={`text-xs px-3 py-2 rounded-md border ${
+                      configMsg.type === "ok"
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                        : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                    }`}
+                  >
+                    {configMsg.text}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2">
+                  <LuxButton
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setEditingConfig(false)}
+                    className="px-4 py-2 text-xs"
+                  >
+                    Batal
+                  </LuxButton>
+                  <LuxButton
+                    type="submit"
+                    variant="gold"
+                    disabled={savingConfig}
+                    className="px-5 py-2 text-xs uppercase tracking-[0.12em]"
+                  >
+                    {savingConfig ? "Menyimpan..." : "Simpan PIN, Kode & Waktu"}
+                  </LuxButton>
+                </div>
+              </form>
+            )}
+
+            {configMsg && !editingConfig && (
+              <div
+                className={`mt-3 text-xs px-3 py-2 rounded-md border ${
+                  configMsg.type === "ok"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                    : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                }`}
+              >
+                {configMsg.text}
+              </div>
+            )}
           </LuxCard>
 
           {/* Primary Phase Control Card */}

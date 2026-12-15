@@ -1,7 +1,23 @@
+import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { verifyAdminRequest } from "@/lib/admin-auth";
-import { HostActionBodySchema, sha256Hex, verifySessionToken } from "@/lib/security";
+import {
+  HostActionBodySchema,
+  sha256Hex,
+  verifySessionToken,
+} from "@/lib/security";
 import { getQuizStore } from "@/lib/store";
+
+const UpdateRoomSettingsSchema = z.object({
+  newPin: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "PIN harus tepat 6 digit angka.")
+    .optional(),
+  accessCode: z.string().trim().min(3, "Kode minimal 3 karakter.").max(24).optional(),
+  sessionDurationMin: z.number().int().min(1).max(120).optional(),
+});
 
 export const dynamic = "force-dynamic";
 
@@ -101,5 +117,52 @@ export async function POST(
   } catch (err) {
     console.error("[POST /api/rooms/[pin]/host]", err);
     return NextResponse.json({ error: "Gagal menjalankan aksi Host." }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ pin: string }> }
+) {
+  try {
+    const { pin } = await context.params;
+    const cleanPin = pin.trim();
+    const allowed = await authorizeHost(req, cleanPin);
+    if (!allowed) {
+      return NextResponse.json({ error: "Akses Host tidak valid." }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const parsed = UpdateRoomSettingsSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Pengaturan ruangan tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    const store = getQuizStore();
+    const result = await store.updateRoomSettings({
+      pin: cleanPin,
+      newPin: parsed.data.newPin,
+      accessCode: parsed.data.accessCode,
+      newAccessGrantKey: parsed.data.accessCode ? randomBytes(18).toString("base64url") : undefined,
+      sessionDurationMin: parsed.data.sessionDurationMin,
+    });
+
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      pin: result.pin,
+      accessCode: result.accessCode,
+      accessGrantKey: result.accessGrantKey,
+      state: result.state,
+    });
+  } catch (err) {
+    console.error("[PATCH /api/rooms/[pin]/host]", err);
+    return NextResponse.json({ error: "Gagal memperbarui pengaturan ruangan." }, { status: 500 });
   }
 }

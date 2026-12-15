@@ -930,6 +930,95 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
     };
   }
 
+  async updateRoomSettings(input: {
+    pin: string;
+    newPin?: string;
+    accessCode?: string;
+    newAccessGrantKey?: string;
+    sessionDurationMin?: number;
+  }): Promise<{
+    ok: boolean;
+    error?: string;
+    pin?: string;
+    accessCode?: string;
+    accessGrantKey?: string;
+    state?: RoomPublicState;
+  }> {
+    const room = this.readRoomRow(input.pin);
+    if (!room) return { ok: false, error: "Room tidak ditemukan." };
+    const { meta } = room;
+    if (meta.phase !== "LOBBY") {
+      return {
+        ok: false,
+        error: "PIN, Kode Validator, dan Durasi hanya dapat diubah saat fase LOBBY (sebelum kuis dimulai).",
+      };
+    }
+
+    const targetPin = input.newPin?.trim() || input.pin;
+    if (!/^\d{6}$/.test(targetPin)) {
+      return { ok: false, error: "PIN ruangan harus tepat 6 digit angka." };
+    }
+    if (targetPin !== input.pin) {
+      const existing = this.db.prepare("SELECT pin FROM rooms WHERE pin = ?").get(targetPin);
+      if (existing) {
+        return { ok: false, error: `PIN ${targetPin} sudah digunakan oleh ruangan lain.` };
+      }
+    }
+
+    if (input.accessCode !== undefined) {
+      const cleanCode = input.accessCode.trim().toUpperCase();
+      if (cleanCode.length < 3 || cleanCode.length > 24) {
+        return { ok: false, error: "Kode Validator harus 3–24 karakter." };
+      }
+      if (cleanCode !== meta.accessCode) {
+        meta.accessCode = cleanCode;
+        if (input.newAccessGrantKey) {
+          meta.accessGrantKey = input.newAccessGrantKey;
+        }
+      }
+    }
+
+    if (input.sessionDurationMin !== undefined) {
+      const mins = Math.max(1, Math.min(120, Math.round(input.sessionDurationMin)));
+      meta.sessionDurationMin = mins;
+      meta.selfPacedTotalTimeSec = mins * 60;
+    }
+
+    meta.pin = targetPin;
+    meta.version += 1;
+    const now = Date.now();
+
+    const tx = this.db.transaction(() => {
+      if (targetPin !== input.pin) {
+        this.db.prepare("UPDATE rooms SET pin = ?, meta_json = ?, updated_at = ? WHERE pin = ?").run(
+          targetPin,
+          JSON.stringify(meta),
+          now,
+          input.pin
+        );
+        this.db.prepare("UPDATE players SET pin = ? WHERE pin = ?").run(targetPin, input.pin);
+        this.db.prepare("UPDATE answers SET pin = ? WHERE pin = ?").run(targetPin, input.pin);
+        this.db.prepare("UPDATE distributions SET pin = ? WHERE pin = ?").run(targetPin, input.pin);
+      } else {
+        this.db.prepare("UPDATE rooms SET meta_json = ?, updated_at = ? WHERE pin = ?").run(
+          JSON.stringify(meta),
+          now,
+          input.pin
+        );
+      }
+    });
+    tx();
+
+    const state = await this.getPublicState(targetPin);
+    return {
+      ok: true,
+      pin: targetPin,
+      accessCode: meta.accessCode,
+      accessGrantKey: meta.accessGrantKey,
+      state: state ?? undefined,
+    };
+  }
+
   async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
     const key = username.trim().toLowerCase();
     const res = this.db.prepare("DELETE FROM admin_users WHERE username = ?").run(key);

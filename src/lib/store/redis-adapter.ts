@@ -977,6 +977,87 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     return { ok: true, user: pub };
   }
 
+  async updateRoomSettings(input: {
+    pin: string;
+    newPin?: string;
+    accessCode?: string;
+    newAccessGrantKey?: string;
+    sessionDurationMin?: number;
+  }): Promise<{
+    ok: boolean;
+    error?: string;
+    pin?: string;
+    accessCode?: string;
+    accessGrantKey?: string;
+    state?: RoomPublicState;
+  }> {
+    const meta = await this.getRoomMeta(input.pin);
+    if (!meta) return { ok: false, error: "Room tidak ditemukan." };
+    if (meta.phase !== "LOBBY") {
+      return {
+        ok: false,
+        error: "PIN, Kode Validator, dan Durasi hanya dapat diubah saat fase LOBBY (sebelum kuis dimulai).",
+      };
+    }
+
+    const targetPin = input.newPin?.trim() || input.pin;
+    if (!/^\d{6}$/.test(targetPin)) {
+      return { ok: false, error: "PIN ruangan harus tepat 6 digit angka." };
+    }
+
+    if (targetPin !== input.pin) {
+      const existing = await this.redis.get(kMeta(targetPin));
+      if (existing) {
+        return { ok: false, error: `PIN ${targetPin} sudah digunakan oleh ruangan lain.` };
+      }
+    }
+
+    if (input.accessCode !== undefined) {
+      const cleanCode = input.accessCode.trim().toUpperCase();
+      if (cleanCode.length < 3 || cleanCode.length > 24) {
+        return { ok: false, error: "Kode Validator harus 3–24 karakter." };
+      }
+      if (cleanCode !== meta.accessCode) {
+        meta.accessCode = cleanCode;
+        if (input.newAccessGrantKey) {
+          meta.accessGrantKey = input.newAccessGrantKey;
+        }
+      }
+    }
+
+    if (input.sessionDurationMin !== undefined) {
+      const mins = Math.max(1, Math.min(120, Math.round(input.sessionDurationMin)));
+      meta.sessionDurationMin = mins;
+      meta.selfPacedTotalTimeSec = mins * 60;
+    }
+
+    meta.pin = targetPin;
+    meta.version += 1;
+
+    if (targetPin !== input.pin) {
+      const questionsRaw = await this.redis.get(kQuestions(input.pin));
+      await this.redis.set(kMeta(targetPin), JSON.stringify(meta), ROOM_TTL_SECONDS);
+      if (questionsRaw) {
+        await this.redis.set(kQuestions(targetPin), questionsRaw, ROOM_TTL_SECONDS);
+      }
+      await this.redis.sadd(kActivePins, [targetPin]);
+      await this.redis.srem(kActivePins, input.pin);
+      await this.redis.del(kMeta(input.pin));
+      await this.redis.del(kQuestions(input.pin));
+    } else {
+      await this.redis.set(kMeta(targetPin), JSON.stringify(meta), ROOM_TTL_SECONDS);
+    }
+
+    const state = await this.getPublicState(targetPin);
+    return {
+      ok: true,
+      pin: targetPin,
+      accessCode: meta.accessCode,
+      accessGrantKey: meta.accessGrantKey,
+      state: state ?? undefined,
+    };
+  }
+
   async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
     const removed = await this.redis.hdel(kAdminUsers, username.trim().toLowerCase());
     if (removed === 0) {

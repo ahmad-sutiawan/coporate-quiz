@@ -92,6 +92,20 @@ export interface QuizStoreAdapter {
   getPlayerPersonalState(pin: string, playerId: string): Promise<PlayerPersonalState | null>;
   getLeaderboard(pin: string, limit?: number): Promise<LeaderboardEntry[]>;
   applyHostAction(input: HostActionInput): Promise<{ ok: boolean; error?: string; state?: RoomPublicState }>;
+  updateRoomSettings(input: {
+    pin: string;
+    newPin?: string;
+    accessCode?: string;
+    newAccessGrantKey?: string;
+    sessionDurationMin?: number;
+  }): Promise<{
+    ok: boolean;
+    error?: string;
+    pin?: string;
+    accessCode?: string;
+    accessGrantKey?: string;
+    state?: RoomPublicState;
+  }>;
   getHostPlayers(pin: string): Promise<PlayerRecord[]>;
   getQuestionsForHost(pin: string): Promise<Question[] | null>;
   listActiveRooms(): Promise<ActiveRoomSummary[]>;
