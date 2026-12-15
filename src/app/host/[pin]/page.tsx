@@ -260,9 +260,6 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <BrandMark logoDataUrl={state.logoDataUrl} organization={state.organization} size="sm" />
-            <span className="hidden lg:inline-block px-2.5 py-1 rounded-sm border border-[var(--border-subtle)] text-[11px] font-mono-num text-[var(--text-secondary)]">
-              Engine: {adapter}
-            </span>
           </div>
 
           <div className="flex items-center gap-2">

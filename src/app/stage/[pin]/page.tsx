@@ -213,33 +213,44 @@ function StageViewInner({ pin }: { pin: string }) {
     }
   }, [state]);
 
-  // Unified server-synced countdown ticker for QUESTION, LEADERBOARD (60s pause), and COUNTDOWN (10 -> 1)
+  // Unified server-synced, strictly monotonic countdown ticker for QUESTION, LEADERBOARD, and COUNTDOWN (10 -> 1)
+  const phase = state?.phase;
+  const phaseEndsAt = state?.phaseEndsAt ?? 0;
+
   useEffect(() => {
-    if (!state || state.phaseEndsAt <= 0) {
+    if (!phase || phaseEndsAt <= 0) {
       setRemainingSec(0);
       return;
     }
-    const tick = () => {
-      const diff = Math.max(0, Math.ceil((state.phaseEndsAt - getServerNow()) / 1000));
-      setRemainingSec(diff);
 
-      if (state.phase === "COUNTDOWN" && diff > 0 && diff <= 10 && diff !== lastCountdownSecRef.current) {
-        lastCountdownSecRef.current = diff;
-        soundEngine.countdownBeat(diff);
-      } else if (
-        state.phase === "QUESTION" &&
-        diff > 0 &&
-        diff <= 10 &&
-        diff !== lastCountdownSecRef.current
-      ) {
-        lastCountdownSecRef.current = diff;
-        soundEngine.tick(diff <= 3);
-      }
+    // Seed initial remaining seconds cleanly for this phase window
+    const initialDiff = Math.max(0, Math.ceil((phaseEndsAt - getServerNow()) / 1000));
+    setRemainingSec(initialDiff);
+
+    const tick = () => {
+      const rawDiff = Math.max(0, Math.ceil((phaseEndsAt - getServerNow()) / 1000));
+      setRemainingSec((prev) => {
+        // Strictly monotonic within the same phaseEndsAt: never bounce upward due to network/cache jitter
+        const next = prev > 0 ? Math.min(prev, rawDiff) : rawDiff;
+        if (phase === "COUNTDOWN" && next > 0 && next <= 10 && next !== lastCountdownSecRef.current) {
+          lastCountdownSecRef.current = next;
+          soundEngine.countdownBeat(next);
+        } else if (
+          phase === "QUESTION" &&
+          next > 0 &&
+          next <= 10 &&
+          next !== lastCountdownSecRef.current
+        ) {
+          lastCountdownSecRef.current = next;
+          soundEngine.tick(next <= 3);
+        }
+        return next;
+      });
     };
-    tick();
-    const id = setInterval(tick, 150);
+
+    const id = setInterval(tick, 200);
     return () => clearInterval(id);
-  }, [state, getServerNow]);
+  }, [phase, phaseEndsAt, getServerNow]);
 
   if (!grantKey || accessDenied) {
     return (

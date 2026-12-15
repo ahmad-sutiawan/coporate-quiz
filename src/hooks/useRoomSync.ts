@@ -27,8 +27,9 @@ export function useRoomSync({
   const [accessDenied, setAccessDenied] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Store clock offset in ref + state so getServerNow() is always fresh without re-triggering effects
+  // Store clock offset in ref so getServerNow() is always fresh without re-triggering effects
   const clockOffsetRef = useRef<number>(0);
+  const clockInitializedRef = useRef<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -65,9 +66,21 @@ export function useRoomSync({
       }
 
       const data = (await res.json()) as RoomPublicState;
-      // Compensate for half RTT so timer matches server clock even with huge device clock skew
-      const estimatedServerNow = data.serverTime + Math.round((t1 - t0) / 2);
-      clockOffsetRef.current = estimatedServerNow - t1;
+      // Compensate for CDN/Nginx micro-cache Age header + half RTT.
+      // Because cached responses only shift `serverTime` backwards (never forward),
+      // locking to the freshest (largest) offset prevents 1–2s countdown bounce/anomalies!
+      const ageSec = Number(res.headers.get("age") || "0");
+      const ageMs = Number.isFinite(ageSec) && ageSec > 0 ? ageSec * 1000 : 0;
+      const estimatedServerNow = data.serverTime + ageMs + Math.round((t1 - t0) / 2);
+      const candidateOffset = estimatedServerNow - t1;
+      if (
+        !clockInitializedRef.current ||
+        candidateOffset > clockOffsetRef.current + 250 ||
+        Math.abs(candidateOffset - clockOffsetRef.current) > 8000
+      ) {
+        clockOffsetRef.current = candidateOffset;
+        clockInitializedRef.current = true;
+      }
 
       setAccessDenied(false);
       setState((prev) => {
