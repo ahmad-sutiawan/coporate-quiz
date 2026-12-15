@@ -52,6 +52,7 @@ function StudioInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const presetParam = searchParams.get("preset");
+  const editPinParam = searchParams.get("editPin");
 
   const [pkg, setPkg] = useState<QuizPackage>(() => structuredClone(QUIZ_PRESETS[0].pkg));
   const [whitelistText, setWhitelistText] = useState("");
@@ -59,8 +60,41 @@ function StudioInner() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
 
-  // Load preset or saved localStorage draft
+  // Load active room (?editPin=), preset (?preset=), or saved localStorage draft
   useEffect(() => {
+    if (editPinParam && /^\d{6}$/.test(editPinParam)) {
+      fetch(`/api/rooms/${encodeURIComponent(editPinParam)}/host`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data?.state || !Array.isArray(data.questions)) return;
+          setPkg({
+            version: "1.0",
+            title: data.state.title || "Kuis BPS",
+            subtitle: data.state.subtitle || "",
+            organization: data.state.organization || "BPS QUIZ",
+            logoDataUrl: data.state.logoDataUrl,
+            questions: data.questions,
+            settings: {
+              mode: "SELF_PACED",
+              theme: data.state.theme || "OBSIDIAN_GOLD",
+              accessPolicy: data.state.accessPolicy || "OPEN",
+              whitelist: [],
+              requireUnit: Boolean(data.state.requireUnit),
+              showScoreImmediately: Boolean(data.state.showScoreImmediately),
+              shuffleQuestions: Boolean(data.state.shuffleQuestions),
+              shuffleOptions: Boolean(data.state.shuffleOptions),
+              sessionDurationMin: data.state.sessionDurationMin || 10,
+              accessCode: data.accessCode || "",
+              customPin: "",
+            },
+          });
+          setStatusMsg(
+            `Memuat ${data.questions.length} soal dari Room PIN ${editPinParam}. Silakan edit soal, durasi waktu, PIN, atau kode validator lalu luncurkan.`
+          );
+        })
+        .catch(() => {});
+      return;
+    }
     if (presetParam) {
       const found = QUIZ_PRESETS.find((p) => p.id === presetParam);
       if (found) {
@@ -84,7 +118,7 @@ function StudioInner() {
         // Ignore corrupt draft
       }
     }
-  }, [presetParam]);
+  }, [presetParam, editPinParam]);
 
   // Auto-save draft to localStorage (Zero-DB persistence for Host)
   useEffect(() => {

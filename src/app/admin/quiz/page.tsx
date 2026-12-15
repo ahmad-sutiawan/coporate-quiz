@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
+  Edit3,
   ExternalLink,
   KeyRound,
   Layers,
@@ -545,6 +546,12 @@ export default function AdminDashboardPage() {
                     <Link href={`/host/${room.pin}`} className="flex-1">
                       <LuxButton className="w-full py-2 text-xs uppercase tracking-[0.12em]">
                         Buka Host Controller
+                      </LuxButton>
+                    </Link>
+                    <Link href={`/studio?editPin=${room.pin}`}>
+                      <LuxButton variant="outline" className="py-2 px-3 text-xs">
+                        <Edit3 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>Edit</span>
                       </LuxButton>
                     </Link>
                     <Link href={`/stage/${room.pin}?k=${encodeURIComponent(room.accessGrantKey)}`} target="_blank">

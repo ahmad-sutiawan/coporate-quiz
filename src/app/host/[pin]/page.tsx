@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   Download,
+  Edit3,
   ExternalLink,
   FileSpreadsheet,
   Flag,
@@ -373,6 +374,11 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                     <span className="font-mono-num text-xl font-extrabold tracking-[0.1em] text-[#F3DC94] whitespace-nowrap">
                       {accessCode}
                     </span>
+                    <span className="text-[var(--text-secondary)]">|</span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/30 font-mono-num text-sm font-bold text-[#F3DC94] whitespace-nowrap">
+                      <Clock className="w-3.5 h-3.5" />
+                      {state.sessionDurationMin || 10} Menit
+                    </span>
                   </div>
                 </div>
               </div>
@@ -384,8 +390,8 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
                     onClick={openConfigEditor}
                     className="px-3.5 py-2 text-xs"
                   >
-                    <Settings2 className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>{editingConfig ? "Tutup Pengaturan" : "Atur PIN, Kode & Waktu"}</span>
+                    <Edit3 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>{editingConfig ? "Tutup Pengaturan" : "Edit PIN, Kode & Waktu"}</span>
                   </LuxButton>
                 ) : (
                   <div className="text-xs text-[var(--text-secondary)] sm:text-right">
@@ -701,16 +707,24 @@ export default function HostControllerPage({ params }: { params: Promise<{ pin: 
           <LuxCard className="p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display font-bold text-base">Daftar Soal ({questions.length})</h2>
-              <LuxButton
-                type="button"
-                variant="outline"
-                disabled={exporting}
-                onClick={() => handleExport("xlsx")}
-                className="px-3 py-1.5 text-xs"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Ekspor Excel</span>
-              </LuxButton>
+              <div className="flex items-center gap-2">
+                <Link href={`/studio?editPin=${state.pin}`}>
+                  <LuxButton type="button" variant="outline" className="px-3 py-1.5 text-xs">
+                    <Edit3 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Edit Soal</span>
+                  </LuxButton>
+                </Link>
+                <LuxButton
+                  type="button"
+                  variant="outline"
+                  disabled={exporting}
+                  onClick={() => handleExport("xlsx")}
+                  className="px-3 py-1.5 text-xs"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Ekspor Excel</span>
+                </LuxButton>
+              </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-2.5">
               {questions.map((q, idx) => (
