@@ -115,7 +115,7 @@ export function createDefaultParticipants(): WheelParticipant[] {
 
 export function createInitialWheelState(): WheelPersistedState {
   return {
-    eventTitle: "Undian Doorprize Resmi BPS",
+    eventTitle: "Undian Doorprize BPS",
     participants: createDefaultParticipants(),
     history: [],
     settings: { ...DEFAULT_WHEEL_SETTINGS },
@@ -519,11 +519,15 @@ export function loadWheelState(): WheelPersistedState {
     const parsed = JSON.parse(raw) as Partial<WheelPersistedState>;
     if (!Array.isArray(parsed.participants)) return createInitialWheelState();
 
+    const rawTitle =
+      typeof parsed.eventTitle === "string" && parsed.eventTitle.trim()
+        ? parsed.eventTitle.trim()
+        : "Undian Doorprize BPS";
+    const cleanedTitle =
+      rawTitle === "Undian Doorprize Resmi BPS" ? "Undian Doorprize BPS" : rawTitle;
+
     return {
-      eventTitle:
-        typeof parsed.eventTitle === "string" && parsed.eventTitle.trim()
-          ? parsed.eventTitle
-          : "Undian Doorprize Resmi BPS",
+      eventTitle: cleanedTitle,
       participants: parsed.participants.map((p, idx) => {
         let name = String(p.name || `Peserta ${idx + 1}`);
         let employeeId = String(p.employeeId || "");

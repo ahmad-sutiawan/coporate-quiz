@@ -534,10 +534,10 @@ export default function SpinningWheelPage() {
                 <span className="hidden sm:inline">Portal Admin</span>
               </Link>
             )}
-            <BrandMark size="sm" />
+            <BrandMark organization="BPS LUCKY WHEEL" size="sm" />
             <div className="hidden md:flex items-center gap-2 pl-3 border-l border-white/12 min-w-0">
               <span className="text-xs font-medium text-neutral-300 truncate">
-                Lucky Wheel — Undian Peserta
+                Undian Doorprize Peserta
               </span>
             </div>
           </div>
@@ -1514,7 +1514,7 @@ export default function SpinningWheelPage() {
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                         Bagian
                       </div>
-                      <div className="text-sm font-semibold text-[#111318] mt-1 truncate">
+                      <div className="text-sm font-semibold text-[#111318] mt-1 leading-snug break-words">
                         {pendingWinner.participant.department || "-"}
                       </div>
                     </div>
@@ -1522,7 +1522,7 @@ export default function SpinningWheelPage() {
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                         PT
                       </div>
-                      <div className="text-sm font-semibold text-emerald-700 mt-1 truncate">
+                      <div className="text-sm font-semibold text-emerald-700 mt-1 leading-snug break-words">
                         {pendingWinner.participant.company || "-"}
                       </div>
                     </div>
