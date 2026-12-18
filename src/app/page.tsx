@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, KeyRound, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { DynamicLuxBackground } from "@/components/DynamicLuxBackground";
 import { LuxButton, LuxCard } from "@/components/LuxPrimitives";
@@ -79,24 +79,10 @@ export default function VisitorGatePage() {
             transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
             className="order-2 lg:order-1 lg:col-span-6 space-y-6"
           >
-            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-sm border border-[#D4AF37]/35 bg-[#D4AF37]/[0.07] text-[#F3DC94] text-[10.5px] font-semibold uppercase tracking-[0.26em]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Invitation-Only Executive Arena</span>
-            </div>
-
-            <div className="space-y-3">
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-[-0.025em] leading-[1.06]">
-                Akses Eksklusif{" "}
-                <span className="font-editorial italic font-semibold lux-gold-text text-[1.12em]">
-                  BPS QUIZ
-                </span>
+            <div>
+              <h1 className="font-display text-5xl sm:text-6xl lg:text-[64px] font-bold tracking-[-0.025em] leading-[1.06] lux-gold-text">
+                BPS QUIZ
               </h1>
-              <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-lg leading-relaxed">
-                Platform partisipasi resmi untuk kompetisi, rapat pimpinan, dan kuis interaktif.
-                Masukkan <strong className="text-[var(--text-primary)]">PIN Ruangan</strong> serta{" "}
-                <strong className="text-[var(--text-primary)]">Kode Validator</strong> yang dibagikan
-                oleh Admin acara Anda untuk memasuki arena.
-              </p>
             </div>
 
             {/* Subtle Architectural Trust Strip */}
