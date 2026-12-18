@@ -1058,6 +1058,25 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     };
   }
 
+  async deleteRoom(pin: string): Promise<{ ok: boolean; error?: string }> {
+    const meta = await this.getRoomMeta(pin);
+    if (!meta) {
+      return { ok: false, error: "Ruangan tidak ditemukan." };
+    }
+    await this.redis.srem(kActivePins, pin);
+    await this.redis.del(kMeta(pin));
+    await this.redis.del(kQuestions(pin));
+    await this.redis.del(kWhitelist(pin));
+    await this.redis.del(kPlayers(pin));
+    await this.redis.del(kIdMap(pin));
+    await this.redis.del(kScores(pin));
+    for (let i = 0; i < meta.totalQuestions; i++) {
+      await this.redis.del(kAns(pin, i));
+      await this.redis.del(kDist(pin, i));
+    }
+    return { ok: true };
+  }
+
   async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
     const removed = await this.redis.hdel(kAdminUsers, username.trim().toLowerCase());
     if (removed === 0) {

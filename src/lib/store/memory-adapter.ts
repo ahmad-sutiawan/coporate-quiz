@@ -810,6 +810,14 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
     };
   }
 
+  async deleteRoom(pin: string): Promise<{ ok: boolean; error?: string }> {
+    if (!this.rooms.has(pin)) {
+      return { ok: false, error: "Ruangan tidak ditemukan." };
+    }
+    this.rooms.delete(pin);
+    return { ok: true };
+  }
+
   async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
     const key = username.trim().toLowerCase();
     if (!this.adminUsers.has(key)) {

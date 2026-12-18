@@ -166,3 +166,28 @@ export async function PATCH(
     return NextResponse.json({ error: "Gagal memperbarui pengaturan ruangan." }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ pin: string }> }
+) {
+  try {
+    const { pin } = await context.params;
+    const cleanPin = pin.trim();
+    const allowed = await authorizeHost(req, cleanPin);
+    if (!allowed) {
+      return NextResponse.json({ error: "Akses Host tidak valid." }, { status: 401 });
+    }
+
+    const store = getQuizStore();
+    const result = await store.deleteRoom(cleanPin);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 404 });
+    }
+
+    return NextResponse.json({ ok: true, deletedPin: cleanPin });
+  } catch (err) {
+    console.error("[DELETE /api/rooms/[pin]/host]", err);
+    return NextResponse.json({ error: "Gagal menghapus ruangan." }, { status: 500 });
+  }
+}

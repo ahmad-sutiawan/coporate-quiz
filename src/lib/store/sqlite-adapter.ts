@@ -1019,6 +1019,21 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
     };
   }
 
+  async deleteRoom(pin: string): Promise<{ ok: boolean; error?: string }> {
+    const existing = this.db.prepare("SELECT pin FROM rooms WHERE pin = ?").get(pin);
+    if (!existing) {
+      return { ok: false, error: "Ruangan tidak ditemukan." };
+    }
+    const tx = this.db.transaction(() => {
+      this.db.prepare("DELETE FROM answers WHERE pin = ?").run(pin);
+      this.db.prepare("DELETE FROM distributions WHERE pin = ?").run(pin);
+      this.db.prepare("DELETE FROM players WHERE pin = ?").run(pin);
+      this.db.prepare("DELETE FROM rooms WHERE pin = ?").run(pin);
+    });
+    tx();
+    return { ok: true };
+  }
+
   async deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }> {
     const key = username.trim().toLowerCase();
     const res = this.db.prepare("DELETE FROM admin_users WHERE username = ?").run(key);

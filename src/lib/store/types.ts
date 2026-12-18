@@ -109,6 +109,7 @@ export interface QuizStoreAdapter {
   getHostPlayers(pin: string): Promise<PlayerRecord[]>;
   getQuestionsForHost(pin: string): Promise<Question[] | null>;
   listActiveRooms(): Promise<ActiveRoomSummary[]>;
+  deleteRoom(pin: string): Promise<{ ok: boolean; error?: string }>;
   exportFullSession(pin: string): Promise<RoomExportData | null>;
 
   // Multi-admin account management

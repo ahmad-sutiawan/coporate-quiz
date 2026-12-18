@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowLeft,
   Edit3,
   ExternalLink,
@@ -40,6 +41,8 @@ export default function AdminDashboardPage() {
   const [hiddenPresetIds, setHiddenPresetIds] = useState<string[]>([]);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteRoom, setConfirmDeleteRoom] = useState<ActiveRoomSummary | null>(null);
+  const [deletingRoom, setDeletingRoom] = useState(false);
 
   // Admin Account Management state
   const [showAdminPanel, setShowAdminPanel] = useState(false);
@@ -105,6 +108,28 @@ export default function AdminDashboardPage() {
   const handleRestorePresets = () => {
     setHiddenPresetIds([]);
     localStorage.removeItem(HIDDEN_PRESETS_KEY);
+  };
+
+  const handleConfirmDeleteRoom = async () => {
+    if (!confirmDeleteRoom) return;
+    setDeletingRoom(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(confirmDeleteRoom.pin)}/host`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Gagal menghapus ruangan.");
+        return;
+      }
+      setActiveRooms((prev) => prev.filter((r) => r.pin !== confirmDeleteRoom.pin));
+      setConfirmDeleteRoom(null);
+    } catch {
+      setError("Koneksi terputus saat menghapus ruangan.");
+    } finally {
+      setDeletingRoom(false);
+    }
   };
 
   const handleCreateAdmin = async (e: React.FormEvent) => {
@@ -560,6 +585,14 @@ export default function AdminDashboardPage() {
                         <span>Stage</span>
                       </LuxButton>
                     </Link>
+                    <button
+                      type="button"
+                      title="Hapus ruangan"
+                      onClick={() => setConfirmDeleteRoom(room)}
+                      className="p-2 rounded-lg border border-rose-500/35 text-rose-400 hover:bg-rose-500/15 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </LuxCard>
               ))}
@@ -654,6 +687,68 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </section>
+
+      {/* CONFIRMATION POPUP: DELETE ACTIVE ROOM */}
+      <AnimatePresence>
+        {confirmDeleteRoom && (
+          <motion.div
+            key="delete-room-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 14 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              className="w-full max-w-md"
+            >
+              <LuxCard className="p-6 space-y-5 border border-rose-500/40">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5 text-rose-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-lg font-bold text-white">
+                      Hapus Ruangan Kuis?
+                    </h3>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                      Ruangan <strong className="text-white">{confirmDeleteRoom.title}</strong>{" "}
+                      (<span className="text-[#F3DC94] font-semibold">PIN {confirmDeleteRoom.pin}</span> •{" "}
+                      <span className="text-[#F3DC94]">{confirmDeleteRoom.accessCode}</span>) beserta{" "}
+                      <strong className="text-white">{confirmDeleteRoom.playerCount} peserta</strong> dan
+                      seluruh skor di dalamnya akan dihapus permanen.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <LuxButton
+                    type="button"
+                    variant="outline"
+                    disabled={deletingRoom}
+                    onClick={() => setConfirmDeleteRoom(null)}
+                    className="w-full py-2.5 text-xs uppercase tracking-wider"
+                  >
+                    Batal
+                  </LuxButton>
+                  <LuxButton
+                    type="button"
+                    variant="danger"
+                    disabled={deletingRoom}
+                    onClick={handleConfirmDeleteRoom}
+                    className="w-full py-2.5 text-xs uppercase tracking-wider"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{deletingRoom ? "Menghapus..." : "Ya, Hapus"}</span>
+                  </LuxButton>
+                </div>
+              </LuxCard>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }
