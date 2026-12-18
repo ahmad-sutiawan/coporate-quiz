@@ -443,7 +443,7 @@ function StageViewInner({ pin }: { pin: string }) {
               <div className="lg:col-span-7 space-y-6">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="inline-block px-4 py-1.5 rounded-sm bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#F3DC94] text-xs font-semibold uppercase tracking-[0.26em]">
-                    Live Racing Quiz
+                    Live Quiz
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm lux-card text-xs font-mono-num text-sky-300 font-semibold">
                     <Clock className="w-3.5 h-3.5" />
@@ -517,7 +517,7 @@ function StageViewInner({ pin }: { pin: string }) {
                 <div>
                   <span className="inline-flex items-center gap-2 px-3 py-1 rounded-sm bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold uppercase tracking-[0.22em]">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    <span>Live Racing Klasemen • Realtime</span>
+                    <span>Live Klasemen • Realtime</span>
                   </span>
                   <h2 className="font-display text-3xl lg:text-4xl font-extrabold tracking-tight mt-2">
                     {state.title}
