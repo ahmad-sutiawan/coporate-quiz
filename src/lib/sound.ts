@@ -16,6 +16,8 @@ class CorporateSoundEngine {
   private podiumStopTimer: ReturnType<typeof setTimeout> | null = null;
   private customAudio: HTMLAudioElement | null = null;
   private armedAudio: HTMLAudioElement | null = null;
+  private quizBgmAudio: HTMLAudioElement | null = null;
+  private armedQuizBgm: HTMLAudioElement | null = null;
   private isPodiumPlaying = false;
   public audioArmed = false;
 
@@ -66,6 +68,12 @@ class CorporateSoundEngine {
     if (this.customAudio) {
       this.customAudio.muted = muted;
     }
+    if (this.quizBgmAudio) {
+      this.quizBgmAudio.muted = muted;
+    }
+    if (this.armedQuizBgm) {
+      this.armedQuizBgm.muted = muted;
+    }
   }
 
   private playTone(
@@ -108,6 +116,12 @@ class CorporateSoundEngine {
         audio.loop = false;
         this.armedAudio = audio;
       }
+      if (!this.armedQuizBgm) {
+        const bgm = new Audio("/audio/quiz-bgm.mp3");
+        bgm.preload = "auto";
+        bgm.loop = true;
+        this.armedQuizBgm = bgm;
+      }
       this.armedAudio.muted = true;
       this.armedAudio.volume = 0;
       await this.armedAudio.play();
@@ -115,6 +129,19 @@ class CorporateSoundEngine {
       this.armedAudio.currentTime = 0;
       this.armedAudio.muted = this.muted;
       this.armedAudio.volume = 0.85;
+
+      try {
+        this.armedQuizBgm.muted = true;
+        this.armedQuizBgm.volume = 0;
+        await this.armedQuizBgm.play();
+        this.armedQuizBgm.pause();
+        this.armedQuizBgm.currentTime = 0;
+        this.armedQuizBgm.muted = this.muted;
+        this.armedQuizBgm.volume = 0.65;
+      } catch {
+        // Fallback if second audio arm is deferred
+      }
+
       this.audioArmed = true;
       // Subtle confirmation chime
       this.playTone(587.33, 0.14, "sine", 0.06, 0);
@@ -460,6 +487,37 @@ class CorporateSoundEngine {
     }, durationSec * 1000);
 
     return { started: true, blocked: false };
+  }
+
+  /**
+   * Autoplays looping Trivia Quiz BGM (`/audio/quiz-bgm.mp3`) on Stage
+   * as soon as the Host clicks "Mulai Kuis Sekarang" (QUESTION phase).
+   */
+  public async startQuizBgm(): Promise<{ started: boolean; blocked: boolean }> {
+    if (typeof window === "undefined") return { started: false, blocked: false };
+    this.stopPodiumBacksound();
+    try {
+      const audio = this.armedQuizBgm ?? this.quizBgmAudio ?? new Audio("/audio/quiz-bgm.mp3");
+      audio.loop = true;
+      audio.volume = 0.65;
+      audio.muted = this.muted;
+      audio.currentTime = 0;
+      this.quizBgmAudio = audio;
+      await audio.play();
+      return { started: true, blocked: false };
+    } catch {
+      return { started: false, blocked: true };
+    }
+  }
+
+  public stopQuizBgm() {
+    if (this.quizBgmAudio) {
+      this.quizBgmAudio.pause();
+      this.quizBgmAudio.currentTime = 0;
+      if (this.quizBgmAudio !== this.armedQuizBgm) {
+        this.quizBgmAudio = null;
+      }
+    }
   }
 
   public stopPodiumBacksound() {

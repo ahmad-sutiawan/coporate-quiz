@@ -108,6 +108,10 @@ function StageViewInner({ pin }: { pin: string }) {
       }
       if (state?.phase === "PODIUM" && audioBlocked) {
         startTwoMinuteBacksound();
+      } else if (state?.phase === "QUESTION" && audioBlocked) {
+        soundEngine.startQuizBgm().then((res) => {
+          if (!res.blocked) setAudioBlocked(false);
+        });
       }
     };
     window.addEventListener("pointerdown", onGesture, { passive: true });
@@ -123,6 +127,7 @@ function StageViewInner({ pin }: { pin: string }) {
     document.addEventListener("fullscreenchange", onFsChange);
     return () => {
       document.removeEventListener("fullscreenchange", onFsChange);
+      soundEngine.stopQuizBgm();
       soundEngine.stopPodiumBacksound();
       if (musicIntervalRef.current) clearInterval(musicIntervalRef.current);
       if (confettiIntervalRef.current) clearInterval(confettiIntervalRef.current);
@@ -178,19 +183,37 @@ function StageViewInner({ pin }: { pin: string }) {
       prevPhaseRef.current = phaseKey;
       lastCountdownSecRef.current = -1;
 
-      if (state.phase === "LOBBY" || state.phase === "QUESTION") {
+      if (state.phase === "LOBBY") {
+        soundEngine.stopQuizBgm();
         soundEngine.stopPodiumBacksound();
         setMusicRemainingSec(0);
         if (confettiIntervalRef.current) {
           clearInterval(confettiIntervalRef.current);
           confettiIntervalRef.current = null;
         }
-        if (state.phase === "QUESTION") {
-          soundEngine.questionStart();
+      } else if (state.phase === "QUESTION") {
+        soundEngine.stopPodiumBacksound();
+        setMusicRemainingSec(0);
+        if (confettiIntervalRef.current) {
+          clearInterval(confettiIntervalRef.current);
+          confettiIntervalRef.current = null;
         }
+        soundEngine.questionStart();
+        soundEngine.startQuizBgm().then((res) => {
+          if (res.blocked) {
+            setAudioBlocked(true);
+          } else {
+            setAudioBlocked(false);
+            setAudioArmed(true);
+          }
+        });
+      } else if (state.phase === "COUNTDOWN") {
+        soundEngine.stopQuizBgm();
       } else if (state.phase === "LEADERBOARD") {
+        soundEngine.stopQuizBgm();
         soundEngine.reveal();
       } else if (state.phase === "PODIUM") {
+        soundEngine.stopQuizBgm();
         startTwoMinuteBacksound();
 
         const firePoppers = (wave: number) => {
