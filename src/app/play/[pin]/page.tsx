@@ -6,6 +6,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   Clock,
   Crown,
@@ -17,6 +18,7 @@ import {
   Send,
   ShieldCheck,
   Trophy,
+  X,
   XCircle,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
@@ -101,12 +103,49 @@ function PlayRoomInner({ pin }: { pin: string }) {
   >({});
   const [selfPacedCursor, setSelfPacedCursor] = useState(0);
   const [quickToast, setQuickToast] = useState<{ isCorrect?: boolean; points?: number } | null>(null);
+  const [answerPopup, setAnswerPopup] = useState<{
+    isCorrect: boolean;
+    points: number;
+    nextCursor: number;
+  } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(0);
   const [startsInMs, setStartsInMs] = useState<number>(0);
   const [elapsedQuizMs, setElapsedQuizMs] = useState<number>(0);
   const tabSwitchesRef = useRef(0);
   const questionOpenedAtRef = useRef<number>(Date.now());
   const quizStartedLocalRef = useRef<number | null>(null);
+  const popupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const dismissAnswerPopup = useCallback((nextCursor?: number) => {
+    if (popupTimerRef.current) {
+      clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = null;
+    }
+    setAnswerPopup((current) => {
+      const target = nextCursor !== undefined ? nextCursor : current?.nextCursor ?? -1;
+      if (target >= 0) {
+        setSelfPacedCursor(target);
+      }
+      return null;
+    });
+  }, []);
+
+  // Auto-dismiss popup cleanly if quiz phase ends (e.g. WAKTU HABIS / COUNTDOWN / PODIUM) or on unmount
+  useEffect(() => {
+    if (state?.phase && state.phase !== "QUESTION" && answerPopup) {
+      if (popupTimerRef.current) {
+        clearTimeout(popupTimerRef.current);
+        popupTimerRef.current = null;
+      }
+      setAnswerPopup(null);
+    }
+  }, [state?.phase, answerPopup]);
+
+  useEffect(() => {
+    return () => {
+      if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem(`bps_quiz_player_${pin}`);
@@ -302,7 +341,9 @@ function PlayRoomInner({ pin }: { pin: string }) {
   }, [state, allSelfPacedCompleted, getServerNow, personal?.player.totalResponseMs]);
 
   // On reconnect in SELF_PACED mode, automatically jump cursor to first unanswered question
+  // (held back while 1-second answer feedback popup is visible)
   useEffect(() => {
+    if (answerPopup) return;
     if (state?.mode !== "SELF_PACED" || orderedSelfPacedQuestions.length === 0) return;
     const currentQ = orderedSelfPacedQuestions[selfPacedCursor];
     if (currentQ && submittedQuestions[currentQ.index]) {
@@ -311,11 +352,11 @@ function PlayRoomInner({ pin }: { pin: string }) {
         setSelfPacedCursor(nextUnanswered);
       }
     }
-  }, [state?.mode, orderedSelfPacedQuestions, submittedQuestions, selfPacedCursor]);
+  }, [answerPopup, state?.mode, orderedSelfPacedQuestions, submittedQuestions, selfPacedCursor]);
 
   const submitAnswer = useCallback(
     async (overrideSelected?: string[]) => {
-      if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent || isTimeUp) return;
+      if (!playerToken || !activeQuestion || submitting || hasAnsweredCurrent || isTimeUp || answerPopup) return;
       const picked = overrideSelected ?? selectedIds;
       if (activeQuestion.type === "SHORT_TEXT" && !textAnswer.trim()) return;
       if (activeQuestion.type !== "SHORT_TEXT" && picked.length === 0) return;
@@ -349,19 +390,28 @@ function PlayRoomInner({ pin }: { pin: string }) {
 
           if (state?.mode === "SELF_PACED") {
             fetchPersonal();
-            setQuickToast(
-              data.feedback
-                ? { isCorrect: data.feedback.isCorrect, points: data.feedback.pointsEarned }
-                : null
-            );
-            // Seamlessly auto-advance straight to the next unanswered question!
-            setTimeout(() => {
+            const nextIdx = orderedSelfPacedQuestions.findIndex((q) => !nextSubmitted[q.index]);
+            if (data.feedback && typeof data.feedback.isCorrect === "boolean") {
+              const isCorrect = data.feedback.isCorrect;
+              const points = Number(data.feedback.pointsEarned || 0);
+              if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+                try {
+                  navigator.vibrate(isCorrect ? [20, 35, 20] : 65);
+                } catch {
+                  // Ignore unsupported haptic
+                }
+              }
               setQuickToast(null);
-              const nextIdx = orderedSelfPacedQuestions.findIndex((q) => !nextSubmitted[q.index]);
+              if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+              setAnswerPopup({ isCorrect, points, nextCursor: nextIdx });
+              popupTimerRef.current = setTimeout(() => {
+                dismissAnswerPopup(nextIdx);
+              }, 1000);
+            } else {
               if (nextIdx >= 0) {
                 setSelfPacedCursor(nextIdx);
               }
-            }, 350);
+            }
           }
         }
       } finally {
@@ -374,6 +424,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
       submitting,
       hasAnsweredCurrent,
       isTimeUp,
+      answerPopup,
       selectedIds,
       textAnswer,
       pin,
@@ -382,11 +433,12 @@ function PlayRoomInner({ pin }: { pin: string }) {
       state?.mode,
       fetchPersonal,
       orderedSelfPacedQuestions,
+      dismissAnswerPopup,
     ]
   );
 
   const handleOptionClick = (optId: string) => {
-    if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0 || isTimeUp) return;
+    if (!activeQuestion || hasAnsweredCurrent || submitting || startsInMs > 0 || isTimeUp || answerPopup) return;
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       try {
         navigator.vibrate(15);
@@ -706,7 +758,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
           )}
 
           {/* PHASE: QUESTION — SELF_PACED COMPLETED (LOCKED, NO PREMATURE WINNER!) */}
-          {state.phase === "QUESTION" && allSelfPacedCompleted && (
+          {state.phase === "QUESTION" && allSelfPacedCompleted && !answerPopup && (
             <motion.div
               key="self-paced-done"
               initial={{ opacity: 0, scale: 0.96 }}
@@ -771,7 +823,7 @@ function PlayRoomInner({ pin }: { pin: string }) {
           )}
 
           {/* PHASE: QUESTION */}
-          {state.phase === "QUESTION" && activeQuestion && !allSelfPacedCompleted && (
+          {state.phase === "QUESTION" && activeQuestion && (!allSelfPacedCompleted || Boolean(answerPopup)) && (
             <motion.div
               key={`q-${activeQuestionIndex}`}
               initial={{ opacity: 0, y: 18 }}
@@ -1234,6 +1286,103 @@ function PlayRoomInner({ pin }: { pin: string }) {
           )}
         </AnimatePresence>
       </section>
+
+      {/* 1-SECOND AUTO-CLOSE (OR MANUAL CLOSE) ANSWER FEEDBACK POPUP ALERT */}
+      <AnimatePresence>
+        {answerPopup && (
+          <motion.div
+            key="answer-feedback-popup"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          >
+            <motion.div
+              initial={{ scale: 0.88, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 360, damping: 26 }}
+              className="w-full max-w-xs sm:max-w-sm"
+            >
+              <LuxCard
+                variant={answerPopup.isCorrect ? "gold" : "default"}
+                className={`p-6 text-center relative overflow-hidden border ${
+                  answerPopup.isCorrect
+                    ? "border-emerald-400/55 shadow-[0_20px_60px_-15px_rgba(16,185,129,0.45)]"
+                    : "border-rose-500/55 shadow-[0_20px_60px_-15px_rgba(244,63,94,0.4)]"
+                }`}
+              >
+                {/* Manual Close Icon */}
+                <button
+                  type="button"
+                  onClick={() => dismissAnswerPopup(answerPopup.nextCursor)}
+                  aria-label="Tutup popup"
+                  className="absolute top-3 right-3 p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-white hover:bg-white/10 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                {/* Status Icon */}
+                <div
+                  className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center ${
+                    answerPopup.isCorrect
+                      ? "bg-emerald-500/20 border border-emerald-400/45 text-emerald-400"
+                      : "bg-rose-500/20 border border-rose-400/45 text-rose-400"
+                  }`}
+                >
+                  {answerPopup.isCorrect ? (
+                    <CheckCircle2 className="w-9 h-9" />
+                  ) : (
+                    <XCircle className="w-9 h-9" />
+                  )}
+                </div>
+
+                {/* Title & Points */}
+                <div className="mt-4 space-y-1.5">
+                  <h3
+                    className={`font-display text-2xl font-extrabold tracking-tight ${
+                      answerPopup.isCorrect ? "text-emerald-300" : "text-rose-300"
+                    }`}
+                  >
+                    {answerPopup.isCorrect ? "Jawaban Benar!" : "Jawaban Salah"}
+                  </h3>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-[var(--border-subtle)] text-xs font-mono-num font-bold">
+                    <span className={answerPopup.isCorrect ? "text-[#F3DC94]" : "text-[var(--text-secondary)]"}>
+                      {answerPopup.isCorrect
+                        ? `+${answerPopup.points.toLocaleString("id-ID")} poin`
+                        : "0 poin"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Manual Close / Next Button */}
+                <div className="mt-5">
+                  <LuxButton
+                    type="button"
+                    variant={answerPopup.isCorrect ? "gold" : "outline"}
+                    onClick={() => dismissAnswerPopup(answerPopup.nextCursor)}
+                    className="w-full py-2.5 text-xs font-bold uppercase tracking-[0.14em]"
+                  >
+                    <span>{answerPopup.nextCursor >= 0 ? "Lanjut" : "Tutup"}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </LuxButton>
+                </div>
+
+                {/* 1-Second Auto-Close Progress Bar */}
+                <div className="absolute bottom-0 inset-x-0 h-1 bg-white/10">
+                  <motion.div
+                    initial={{ width: "100%" }}
+                    animate={{ width: "0%" }}
+                    transition={{ duration: 1, ease: "linear" }}
+                    className={`h-full ${answerPopup.isCorrect ? "bg-emerald-400" : "bg-rose-500"}`}
+                  />
+                </div>
+              </LuxCard>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

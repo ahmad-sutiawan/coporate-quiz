@@ -372,7 +372,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
         ok: true,
         alreadyAnswered: true,
         record: existing,
-        showFeedback: room.meta.mode === "SELF_PACED" && room.meta.showScoreImmediately,
+        showFeedback: room.meta.mode === "SELF_PACED",
       };
     }
 
@@ -429,7 +429,7 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       ok: true,
       alreadyAnswered: false,
       record,
-      showFeedback: room.meta.mode === "SELF_PACED" && room.meta.showScoreImmediately,
+      showFeedback: room.meta.mode === "SELF_PACED",
     };
   }
 

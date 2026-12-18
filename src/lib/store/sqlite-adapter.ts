@@ -584,7 +584,7 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
       ok: true,
       alreadyAnswered: txResult.alreadyAnswered,
       record,
-      showFeedback: room.meta.mode === "SELF_PACED" && room.meta.showScoreImmediately,
+      showFeedback: room.meta.mode === "SELF_PACED",
     };
   }
 

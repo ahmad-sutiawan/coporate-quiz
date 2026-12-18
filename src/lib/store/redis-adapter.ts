@@ -562,7 +562,7 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
         ok: true,
         alreadyAnswered: true,
         record: existingRaw ? (JSON.parse(existingRaw) as AnswerRecord) : record,
-        showFeedback: meta.mode === "SELF_PACED" && meta.showScoreImmediately,
+        showFeedback: meta.mode === "SELF_PACED",
       };
     }
 
@@ -607,7 +607,7 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
       ok: true,
       alreadyAnswered: false,
       record,
-      showFeedback: meta.mode === "SELF_PACED" && meta.showScoreImmediately,
+      showFeedback: meta.mode === "SELF_PACED",
     };
   }
 
