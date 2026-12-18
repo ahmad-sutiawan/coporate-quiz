@@ -391,10 +391,13 @@ function StageViewInner({ pin }: { pin: string }) {
             </span>
           </div>
 
-          {/* Show Room PIN ONLY during LOBBY (hidden once quiz starts) */}
-          {state.phase === "LOBBY" && (
-            <div className="h-11 px-4 rounded-lg lux-card-gold inline-flex items-center gap-2 font-mono-num text-base font-bold tracking-[0.18em] text-[#F3DC94]">
-              <span>PIN {state.pin}</span>
+          {/* Show Kode Validator in Header during LOBBY (Room PIN is displayed large under QR) */}
+          {state.phase === "LOBBY" && state.accessCode && (
+            <div className="h-11 px-4 rounded-lg lux-card-gold inline-flex items-center gap-2 font-mono-num text-base font-bold tracking-[0.14em] text-[#F3DC94]">
+              <span className="text-[11px] text-[var(--text-secondary)] uppercase tracking-[0.14em] font-medium">
+                Kode
+              </span>
+              <span>{state.accessCode}</span>
             </div>
           )}
 

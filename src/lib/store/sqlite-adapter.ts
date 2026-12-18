@@ -308,6 +308,7 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
 
     const state: RoomPublicState = {
       pin: meta.pin,
+      accessCode: meta.accessCode,
       title: meta.title,
       subtitle: meta.subtitle,
       organization: meta.organization,

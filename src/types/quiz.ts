@@ -127,6 +127,7 @@ export interface QuestionRevealData {
 /** Lightweight (<2KB) public payload cached at Vercel Edge CDN for 2,000+ participants */
 export interface RoomPublicState {
   pin: string;
+  accessCode?: string;
   title: string;
   subtitle?: string;
   organization: string;
