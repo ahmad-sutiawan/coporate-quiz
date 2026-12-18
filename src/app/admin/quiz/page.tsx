@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowLeft,
+  Clock,
   Edit3,
   ExternalLink,
   KeyRound,
@@ -547,11 +548,11 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="grid md:grid-cols-2 gap-4">
-              {activeRooms.map((room) => (
+              {activeRooms.map((room, idx) => (
                 <LuxCard key={room.pin} variant="gold" className="p-5 flex flex-col justify-between gap-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2 text-[11px] font-mono-num">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-num">
                         <span className="px-2 py-0.5 rounded-sm bg-[#D4AF37]/15 text-[#F3DC94] font-bold">
                           PIN {room.pin}
                         </span>
@@ -559,8 +560,28 @@ export default function AdminDashboardPage() {
                           {room.accessCode}
                         </span>
                         <span className="text-[var(--text-secondary)]">{room.phase}</span>
+                        {idx === 0 && activeRooms.length > 1 && (
+                          <span className="px-1.5 py-0.5 rounded-sm bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-semibold">
+                            Terbaru
+                          </span>
+                        )}
                       </div>
                       <h3 className="font-display font-bold text-base mt-2">{room.title}</h3>
+                      {room.createdAt > 0 && (
+                        <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] mt-1">
+                          <Clock className="w-3 h-3 text-[#D4AF37]" />
+                          <span>
+                            Dibuka:{" "}
+                            {new Date(room.createdAt).toLocaleString("id-ID", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-emerald-500/10 text-emerald-400 font-mono-num text-xs font-bold shrink-0">
                       <Users className="w-3.5 h-3.5" />
