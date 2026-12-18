@@ -957,7 +957,7 @@ function StageViewInner({ pin }: { pin: string }) {
 
       {/* Emergency Autoplay Fallback Button if operator never clicked during Lobby */}
       {state.phase === "PODIUM" && audioBlocked && (
-        <div className="fixed bottom-6 inset-x-0 flex justify-center z-40 px-4">
+        <div className="fixed bottom-12 inset-x-0 flex justify-center z-40 px-4">
           <button
             type="button"
             onClick={startTwoMinuteBacksound}
@@ -968,6 +968,11 @@ function StageViewInner({ pin }: { pin: string }) {
           </button>
         </div>
       )}
+
+      {/* Clean Corporate Copyright Footer */}
+      <footer className="pt-4 border-t border-[var(--border-subtle)] text-center text-xs text-[var(--text-secondary)]">
+        IT Department - BPS © {new Date().getFullYear()}
+      </footer>
     </main>
   );
 }
