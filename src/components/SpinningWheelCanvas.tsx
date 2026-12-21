@@ -4,6 +4,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, forwardR
 import {
   POINTER_ANGLE,
   TWO_PI,
+  WheelActiveSpin,
   WheelSegment,
   getSegmentAtRotation,
   pickWeightedSpinTarget,
@@ -20,8 +21,17 @@ interface SpinningWheelCanvasProps {
   soundEnabled: boolean;
   showTicketsOnWheel: boolean;
   isSpinning: boolean;
-  onSpinStart: () => void;
-  onSpinComplete: (winnerSegment: WheelSegment) => void;
+  onSpinStart?: () => void;
+  onSpinComplete?: (winnerSegment: WheelSegment) => void;
+  /** Server-synchronized spin playback (Admin + Stage dual-screen) */
+  activeSpin?: WheelActiveSpin | null;
+  idleRotation?: number;
+  getServerNow?: () => number;
+  onSyncedSpinComplete?: (spin: WheelActiveSpin) => void;
+  /** When set, clicking the wheel triggers this callback (e.g. server spin API) */
+  onRequestSpin?: () => void;
+  /** False on Stage Screen so clicks don't accidentally spin */
+  interactive?: boolean;
   size?: number;
 }
 
@@ -43,16 +53,23 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
       isSpinning,
       onSpinStart,
       onSpinComplete,
+      activeSpin = null,
+      idleRotation,
+      getServerNow,
+      onSyncedSpinComplete,
+      onRequestSpin,
+      interactive = true,
       size = 560,
     },
     ref
   ) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
-    const rotationRef = useRef<number>(0);
+    const rotationRef = useRef<number>(idleRotation ?? 0);
     const pointerKickRef = useRef<number>(0);
     const rafRef = useRef<number | null>(null);
     const lastSegIdxRef = useRef<number>(-1);
     const lastTickTimeRef = useRef<number>(0);
+    const completedSpinIdRef = useRef<string | null>(null);
     const [activeLabel, setActiveLabel] = useState<string>("");
 
     const drawWheel = useCallback(
@@ -236,7 +253,8 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.font = `700 ${Math.max(11, hubR * 0.27)}px "IBM Plex Sans", -apple-system, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(isSpinning ? "•••" : "PUTAR", cx, cy);
+        const hubLabel = isSpinning ? "•••" : interactive ? "PUTAR" : "BPS";
+        ctx.fillText(hubLabel, cx, cy);
 
         // 6. Top Executive Pointer Needle (at 12 o'clock) with spring deflection
         ctx.save();
@@ -277,15 +295,91 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
         ctx.restore();
         ctx.restore();
       },
-      [segments, size, showTicketsOnWheel, isSpinning]
+      [segments, size, showTicketsOnWheel, isSpinning, interactive]
     );
 
+    // Sync idle rotation when not actively spinning
     useEffect(() => {
+      if (activeSpin) return;
+      if (typeof idleRotation === "number" && Number.isFinite(idleRotation)) {
+        rotationRef.current = idleRotation;
+      }
       drawWheel(rotationRef.current, 0);
       const hit = getSegmentAtRotation(segments, rotationRef.current);
       setActiveLabel(hit?.segment.participant.name ?? "");
       lastSegIdxRef.current = hit?.index ?? -1;
-    }, [drawWheel, segments]);
+    }, [drawWheel, segments, activeSpin, idleRotation]);
+
+    // Server-synchronized deterministic spin animation (Admin + Stage identical curve)
+    useEffect(() => {
+      if (!activeSpin) {
+        completedSpinIdRef.current = null;
+        return;
+      }
+
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+
+      const nowFn = getServerNow ?? (() => Date.now());
+      const totalDelta = activeSpin.targetRotation - activeSpin.startRotation;
+
+      const animateSynced = (perfNow: number) => {
+        const serverNow = nowFn();
+        const elapsed = serverNow - activeSpin.startedAt;
+
+        if (elapsed <= 0) {
+          rotationRef.current = activeSpin.startRotation;
+          drawWheel(activeSpin.startRotation, 0);
+          rafRef.current = requestAnimationFrame(animateSynced);
+          return;
+        }
+
+        const t = Math.min(1, elapsed / activeSpin.durationMs);
+        const eased = 1 - Math.pow(1 - t, activeSpin.easePower);
+        const currentRot = activeSpin.startRotation + totalDelta * eased;
+        rotationRef.current = currentRot;
+
+        const speedRatio = Math.pow(1 - t, activeSpin.easePower - 1);
+        pointerKickRef.current *= 0.85;
+
+        const hit = getSegmentAtRotation(segments, currentRot);
+        if (hit && hit.index !== lastSegIdxRef.current) {
+          lastSegIdxRef.current = hit.index;
+          setActiveLabel(hit.segment.participant.name);
+          pointerKickRef.current = Math.min(1, 0.45 + speedRatio * 0.55);
+          if (soundEnabled && t < 1 && perfNow - lastTickTimeRef.current >= 35) {
+            lastTickTimeRef.current = perfNow;
+            soundEngine.wheelTick(speedRatio);
+          }
+        }
+
+        if (t < 1) {
+          drawWheel(currentRot, pointerKickRef.current);
+          rafRef.current = requestAnimationFrame(animateSynced);
+        } else {
+          rotationRef.current = activeSpin.targetRotation;
+          pointerKickRef.current = 0;
+          drawWheel(activeSpin.targetRotation, 0);
+          setActiveLabel(activeSpin.winnerSnapshot.name);
+          rafRef.current = null;
+          if (completedSpinIdRef.current !== activeSpin.spinId) {
+            completedSpinIdRef.current = activeSpin.spinId;
+            onSyncedSpinComplete?.(activeSpin);
+          }
+        }
+      };
+
+      rafRef.current = requestAnimationFrame(animateSynced);
+
+      return () => {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+      };
+    }, [activeSpin, segments, soundEnabled, drawWheel, getServerNow, onSyncedSpinComplete]);
 
     useEffect(() => {
       return () => {
@@ -295,6 +389,10 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
 
     const spin = useCallback(() => {
       if (isSpinning || segments.length === 0) return;
+      if (onRequestSpin) {
+        onRequestSpin();
+        return;
+      }
 
       if (soundEnabled) {
         soundEngine.unlock().catch(() => {});
@@ -309,7 +407,7 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
       const easePower = 4.15 + Math.random() * 0.7; // 4.15..4.85: long slow-motion crawl passing many names
       const startTime = performance.now();
 
-      onSpinStart();
+      onSpinStart?.();
 
       const animate = (now: number) => {
         const elapsed = now - startTime;
@@ -345,24 +443,30 @@ export const SpinningWheelCanvas = forwardRef<SpinningWheelHandle, SpinningWheel
           drawWheel(targetRotation, 0);
           setActiveLabel(winnerSegment.participant.name);
           rafRef.current = null;
-          onSpinComplete(winnerSegment);
+          onSpinComplete?.(winnerSegment);
         }
       };
 
       rafRef.current = requestAnimationFrame(animate);
-    }, [isSpinning, segments, spinDurationSec, soundEnabled, onSpinStart, onSpinComplete, drawWheel]);
+    }, [isSpinning, segments, spinDurationSec, soundEnabled, onSpinStart, onSpinComplete, onRequestSpin, drawWheel]);
 
     useImperativeHandle(ref, () => ({ spin }), [spin]);
 
     return (
       <div className="relative flex flex-col items-center justify-center select-none">
         <div
-          className="relative cursor-pointer group"
+          className={`relative ${interactive ? "cursor-pointer group" : "cursor-default"}`}
           style={{ width: size, height: size, maxWidth: "min(92vw, 72vh)", maxHeight: "min(92vw, 72vh)" }}
           onClick={() => {
-            if (!isSpinning && segments.length > 0) spin();
+            if (interactive && !isSpinning && segments.length > 0) spin();
           }}
-          title={isSpinning ? "Roda sedang berputar..." : "Klik roda atau tekan Space untuk memutar"}
+          title={
+            !interactive
+              ? undefined
+              : isSpinning
+                ? "Roda sedang berputar..."
+                : "Klik roda atau tekan Space untuk memutar"
+          }
         >
           <canvas
             ref={canvasRef}

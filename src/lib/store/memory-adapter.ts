@@ -31,6 +31,13 @@ import type {
   RoomMeta,
   RoomPublicState,
 } from "@/types/quiz";
+import {
+  createInitialWheelLiveState,
+  toWheelTemplateSummary,
+  type WheelLiveState,
+  type WheelTemplate,
+  type WheelTemplateSummary,
+} from "@/lib/wheel";
 
 interface MemoryRoom {
   meta: RoomMeta;
@@ -47,6 +54,8 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
   readonly adapterName = "memory" as const;
   private rooms = new Map<string, MemoryRoom>();
   private adminUsers = new Map<string, AdminUserRecord>();
+  private wheelLiveState: WheelLiveState | null = null;
+  private wheelTemplates = new Map<string, WheelTemplate>();
   private lastSweepAt = Date.now();
 
   private sweepIfNeeded(): void {
@@ -825,6 +834,51 @@ export class MemoryStoreAdapter implements QuizStoreAdapter {
       return { ok: false, error: "Akun admin tidak ditemukan." };
     }
     this.adminUsers.delete(key);
+    return { ok: true };
+  }
+
+  async getWheelLiveState(): Promise<WheelLiveState> {
+    if (!this.wheelLiveState) {
+      this.wheelLiveState = createInitialWheelLiveState();
+    }
+    return structuredClone(this.wheelLiveState);
+  }
+
+  async saveWheelLiveState(state: WheelLiveState): Promise<WheelLiveState> {
+    const saved: WheelLiveState = structuredClone({
+      ...state,
+      channelId: "default",
+      updatedAt: Date.now(),
+    });
+    this.wheelLiveState = saved;
+    return structuredClone(saved);
+  }
+
+  async listWheelTemplates(): Promise<WheelTemplateSummary[]> {
+    return Array.from(this.wheelTemplates.values())
+      .map((tpl) => toWheelTemplateSummary(tpl))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async getWheelTemplate(id: string): Promise<WheelTemplate | null> {
+    const tpl = this.wheelTemplates.get(id);
+    return tpl ? structuredClone(tpl) : null;
+  }
+
+  async saveWheelTemplate(template: WheelTemplate): Promise<WheelTemplate> {
+    const saved: WheelTemplate = structuredClone({
+      ...template,
+      updatedAt: Date.now(),
+    });
+    this.wheelTemplates.set(saved.id, saved);
+    return structuredClone(saved);
+  }
+
+  async deleteWheelTemplate(id: string): Promise<{ ok: boolean; error?: string }> {
+    if (!this.wheelTemplates.has(id)) {
+      return { ok: false, error: "Template tidak ditemukan." };
+    }
+    this.wheelTemplates.delete(id);
     return { ok: true };
   }
 }

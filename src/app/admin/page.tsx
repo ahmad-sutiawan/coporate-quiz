@@ -24,6 +24,7 @@ export default function AdminPortalHubPage() {
   const [activeRoomCount, setActiveRoomCount] = useState<number>(0);
   const [wheelTotalCount, setWheelTotalCount] = useState<number>(8);
   const [wheelActiveCount, setWheelActiveCount] = useState<number>(8);
+  const [wheelTemplateCount, setWheelTemplateCount] = useState<number>(0);
 
   useEffect(() => {
     fetch("/api/admin/auth/me")
@@ -40,16 +41,43 @@ export default function AdminPortalHubPage() {
       })
       .catch(() => {});
 
-    try {
-      const ws = loadWheelState();
-      const activeParts = ws.participants.filter(
-        (p) => p.enabled && (!ws.settings.autoRemoveWinner || p.tickets > 0)
-      );
-      setWheelTotalCount(ws.participants.length);
-      setWheelActiveCount(activeParts.length);
-    } catch {
-      // Ignore
-    }
+    fetch("/api/admin/wheel/live")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.state?.participants) {
+          const parts = data.state.participants as Array<{ enabled: boolean; tickets: number }>;
+          const autoRm = Boolean(data.state.settings?.autoRemoveWinner);
+          const activeParts = parts.filter((p) => p.enabled && (!autoRm || p.tickets > 0));
+          setWheelTotalCount(parts.length);
+          setWheelActiveCount(activeParts.length);
+          return;
+        }
+        const ws = loadWheelState();
+        const activeParts = ws.participants.filter(
+          (p) => p.enabled && (!ws.settings.autoRemoveWinner || p.tickets > 0)
+        );
+        setWheelTotalCount(ws.participants.length);
+        setWheelActiveCount(activeParts.length);
+      })
+      .catch(() => {
+        try {
+          const ws = loadWheelState();
+          const activeParts = ws.participants.filter(
+            (p) => p.enabled && (!ws.settings.autoRemoveWinner || p.tickets > 0)
+          );
+          setWheelTotalCount(ws.participants.length);
+          setWheelActiveCount(activeParts.length);
+        } catch {
+          // Ignore
+        }
+      });
+
+    fetch("/api/admin/wheel/templates")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.templates)) setWheelTemplateCount(data.templates.length);
+      })
+      .catch(() => {});
   }, []);
 
   const handleLogout = async () => {
@@ -195,7 +223,7 @@ export default function AdminPortalHubPage() {
                 <div className="mt-8 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-mono-num text-[var(--text-secondary)]">
                     <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-                    Fullscreen • Audio • Excel
+                    Admin • Stage Sync • {wheelTemplateCount} Template
                   </span>
                   <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.16em] text-emerald-300 group-hover:translate-x-1 transition-transform">
                     Masuk Undian

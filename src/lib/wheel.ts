@@ -47,6 +47,70 @@ export interface WheelPersistedState {
   settings: WheelSettings;
 }
 
+export interface WheelActiveSpin {
+  spinId: string;
+  startedAt: number; // Authoritative server timestamp (ms)
+  durationMs: number;
+  easePower: number;
+  startRotation: number;
+  targetRotation: number;
+  winnerParticipantId: string;
+  winnerSnapshot: WheelParticipant;
+}
+
+export interface WheelLiveState {
+  channelId: string;
+  stageKey: string;
+  activeTemplateId: string | null;
+  activeTemplateName: string | null;
+  eventTitle: string;
+  participants: WheelParticipant[];
+  history: WheelWinnerLog[];
+  settings: WheelSettings;
+  currentRotation: number;
+  activeSpin: WheelActiveSpin | null;
+  version: number;
+  updatedAt: number;
+}
+
+export interface WheelStagePublicState {
+  eventTitle: string;
+  participants: WheelParticipant[];
+  settings: WheelSettings;
+  currentRotation: number;
+  activeSpin: WheelActiveSpin | null;
+  historyCount: number;
+  lastWinner: WheelWinnerLog | null;
+  version: number;
+  serverTime: number;
+}
+
+export interface WheelTemplate {
+  id: string;
+  name: string;
+  description: string;
+  eventTitle: string;
+  participants: WheelParticipant[];
+  settings: WheelSettings;
+  history: WheelWinnerLog[];
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface WheelTemplateSummary {
+  id: string;
+  name: string;
+  description: string;
+  eventTitle: string;
+  participantCount: number;
+  activeCount: number;
+  historyCount: number;
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface WheelSegment {
   participant: WheelParticipant;
   effectiveWeight: number;
@@ -817,4 +881,211 @@ export async function downloadWinnerProofPng(params: {
   link.download = `bukti-pemenang-putaran-${roundNumber}-${safeName || "peserta"}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
+}
+
+export function generateWheelStageKey(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  let out = "";
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const buf = new Uint8Array(24);
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length; i++) {
+      out += alphabet[buf[i] % alphabet.length];
+    }
+    return out;
+  }
+  for (let i = 0; i < 24; i++) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+}
+
+export function createInitialWheelLiveState(stageKey?: string): WheelLiveState {
+  const initial = createInitialWheelState();
+  return {
+    channelId: "default",
+    stageKey: stageKey || generateWheelStageKey(),
+    activeTemplateId: null,
+    activeTemplateName: null,
+    eventTitle: initial.eventTitle,
+    participants: initial.participants,
+    history: initial.history,
+    settings: initial.settings,
+    currentRotation: 0,
+    activeSpin: null,
+    version: 1,
+    updatedAt: Date.now(),
+  };
+}
+
+export function toWheelStagePublicState(
+  live: WheelLiveState,
+  serverTime: number = Date.now()
+): WheelStagePublicState {
+  return {
+    eventTitle: live.eventTitle,
+    participants: live.participants,
+    settings: live.settings,
+    currentRotation: live.currentRotation,
+    activeSpin: live.activeSpin,
+    historyCount: live.history.length,
+    lastWinner: live.history[0] ?? null,
+    version: live.version,
+    serverTime,
+  };
+}
+
+export function toWheelTemplateSummary(tpl: WheelTemplate): WheelTemplateSummary {
+  const activeCount = getEligibleParticipants(
+    tpl.participants,
+    tpl.settings.autoRemoveWinner
+  ).length;
+  return {
+    id: tpl.id,
+    name: tpl.name,
+    description: tpl.description,
+    eventTitle: tpl.eventTitle,
+    participantCount: tpl.participants.length,
+    activeCount,
+    historyCount: tpl.history.length,
+    createdBy: tpl.createdBy,
+    createdAt: tpl.createdAt,
+    updatedAt: tpl.updatedAt,
+  };
+}
+
+/**
+ * Server-authoritative deterministic spin plan shared by Admin Panel & Stage Screen.
+ * Both screens animate using `elapsed = serverNow - startedAt`, guaranteeing
+ * identical rotation curves and identical winning participant.
+ */
+export function createServerSpinPlan(
+  participants: WheelParticipant[],
+  settings: WheelSettings,
+  currentRotation: number,
+  now: number = Date.now(),
+  randomFn: () => number = secureRandom
+): WheelActiveSpin {
+  const eligible = getEligibleParticipants(participants, settings.autoRemoveWinner);
+  if (eligible.length === 0) {
+    throw new Error("Tidak ada peserta aktif untuk diundi.");
+  }
+
+  const segments = computeWheelSegments(eligible, settings.probabilityMode);
+  const startRotation = normalizeAngle(currentRotation);
+  const { winnerSegment, targetRotation } = pickWeightedSpinTarget(
+    segments,
+    startRotation,
+    randomFn
+  );
+
+  const durationJitter = 0.92 + randomFn() * 0.24;
+  const durationMs = Math.round(
+    Math.max(7000, Math.min(28000, settings.spinDurationSec * 1000 * durationJitter))
+  );
+  const easePower = Number((4.15 + randomFn() * 0.7).toFixed(4));
+
+  return {
+    spinId: `spin-${now}-${Math.floor(randomFn() * 1e6).toString(36)}`,
+    startedAt: now + 250, // 250ms sync buffer so stage & admin launch smoothly together
+    durationMs,
+    easePower,
+    startRotation,
+    targetRotation,
+    winnerParticipantId: winnerSegment.participant.id,
+    winnerSnapshot: { ...winnerSegment.participant },
+  };
+}
+
+export function exportParticipantsToXlsx(
+  participants: WheelParticipant[],
+  filenameBase: string
+): void {
+  const rows = participants.map((p, idx) => ({
+    No: idx + 1,
+    Nama: p.name,
+    ID: p.employeeId || "",
+    Bagian: p.department || "",
+    PT: p.company || "",
+    Kupon: p.tickets,
+    Bobot: p.weight,
+    Status: p.enabled ? "Aktif" : "Nonaktif",
+  }));
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws["!cols"] = [
+    { wch: 6 },
+    { wch: 26 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 26 },
+    { wch: 8 },
+    { wch: 8 },
+    { wch: 12 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, "Daftar Peserta");
+  const slug = filenameBase.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  XLSX.writeFile(wb, `daftar-peserta-${slug || "bps"}.xlsx`);
+}
+
+export function sanitizeWheelParticipants(input: unknown): WheelParticipant[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .map((p, idx) => {
+      const tickets = Math.max(0, Number(p.tickets) || 0);
+      const initialTickets = Math.max(1, Number(p.initialTickets) || Math.max(1, tickets));
+      return {
+        id: String(p.id || `part-${Date.now()}-${idx}`),
+        name: String(p.name || `Peserta ${idx + 1}`).trim() || `Peserta ${idx + 1}`,
+        employeeId: String(p.employeeId || "").trim(),
+        department: String(p.department || "").trim(),
+        company: String(p.company || "").trim(),
+        color: String(p.color || LUX_WHEEL_COLORS[idx % LUX_WHEEL_COLORS.length]),
+        tickets,
+        initialTickets,
+        weight: Math.max(0.1, Number(p.weight) || 1),
+        enabled: Boolean(p.enabled ?? true),
+      };
+    });
+}
+
+export function sanitizeWheelSettings(input: unknown): WheelSettings {
+  const raw = (input && typeof input === "object" ? input : {}) as Partial<WheelSettings>;
+  const dur = Number(raw.spinDurationSec);
+  return {
+    autoRemoveWinner:
+      typeof raw.autoRemoveWinner === "boolean"
+        ? raw.autoRemoveWinner
+        : DEFAULT_WHEEL_SETTINGS.autoRemoveWinner,
+    probabilityMode: raw.probabilityMode === "tickets" ? "tickets" : "weight",
+    spinDurationSec: Number.isFinite(dur)
+      ? Math.max(6, Math.min(28, dur))
+      : DEFAULT_WHEEL_SETTINGS.spinDurationSec,
+    soundEnabled:
+      typeof raw.soundEnabled === "boolean"
+        ? raw.soundEnabled
+        : DEFAULT_WHEEL_SETTINGS.soundEnabled,
+    showTicketsOnWheel:
+      typeof raw.showTicketsOnWheel === "boolean"
+        ? raw.showTicketsOnWheel
+        : DEFAULT_WHEEL_SETTINGS.showTicketsOnWheel,
+  };
+}
+
+export function sanitizeWheelHistory(input: unknown): WheelWinnerLog[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .map((h, idx) => ({
+      id: String(h.id || `win-${Date.now()}-${idx}`),
+      roundNumber: Math.max(1, Number(h.roundNumber) || idx + 1),
+      participantId: String(h.participantId || ""),
+      participantName: String(h.participantName || ""),
+      employeeId: String(h.employeeId || ""),
+      department: String(h.department || ""),
+      company: String(h.company || ""),
+      color: String(h.color || "#C89D28"),
+      drawnAt: String(h.drawnAt || new Date().toISOString()),
+    }));
 }

@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import {
+  DEFAULT_WHEEL_SETTINGS,
   TWO_PI,
   WheelParticipant,
+  WheelTemplate,
   computeWheelSegments,
   createDefaultParticipants,
+  createServerSpinPlan,
   getEligibleParticipants,
   getSegmentAtRotation,
   parseBulkParticipants,
   parseParticipantsFromExcelBuffer,
   pickWeightedSpinTarget,
 } from "@/lib/wheel";
+import { MemoryStoreAdapter } from "@/lib/store/memory-adapter";
+import { SqliteStoreAdapter } from "@/lib/store/sqlite-adapter";
 
 describe("Spinning Wheel Participant Engine (4 Variables: Nama, ID, Bagian, PT)", () => {
   it("filters out disabled and zero-ticket participants when autoRemoveWinner is enabled", () => {
@@ -138,6 +143,68 @@ describe("Spinning Wheel Participant Engine (4 Variables: Nama, ID, Bagian, PT)"
       expect(landed?.index).toBe(winnerIndex);
       expect(landed?.segment.participant.id).toBe(winnerSegment.participant.id);
       rotation = targetRotation;
+    }
+  });
+
+  it("creates deterministic server spin plans whose targetRotation lands strictly on winnerSnapshot", () => {
+    const list = createDefaultParticipants();
+    const segments = computeWheelSegments(list, "weight");
+    const plan = createServerSpinPlan(list, DEFAULT_WHEEL_SETTINGS, 0.75, 1_700_000_000_000);
+
+    expect(plan.startedAt).toBe(1_700_000_000_250);
+    expect(plan.durationMs).toBeGreaterThanOrEqual(7000);
+    expect(plan.durationMs).toBeLessThanOrEqual(28000);
+    expect(plan.easePower).toBeGreaterThanOrEqual(4.15);
+    expect(plan.easePower).toBeLessThanOrEqual(4.85);
+
+    const landed = getSegmentAtRotation(segments, plan.targetRotation);
+    expect(landed).not.toBeNull();
+    expect(landed?.segment.participant.id).toBe(plan.winnerParticipantId);
+    expect(landed?.segment.participant.name).toBe(plan.winnerSnapshot.name);
+  });
+
+  it("persists live wheel state and templates across MemoryStoreAdapter and SqliteStoreAdapter", async () => {
+    const adapters = [new MemoryStoreAdapter(), new SqliteStoreAdapter(":memory:")];
+
+    for (const store of adapters) {
+      const initial = await store.getWheelLiveState();
+      expect(initial.stageKey.length).toBeGreaterThanOrEqual(16);
+      expect(initial.participants.length).toBeGreaterThan(0);
+
+      const savedLive = await store.saveWheelLiveState({
+        ...initial,
+        eventTitle: "Townhall Doorprize 2026",
+        version: initial.version + 1,
+      });
+      const reloadedLive = await store.getWheelLiveState();
+      expect(reloadedLive.eventTitle).toBe("Townhall Doorprize 2026");
+      expect(reloadedLive.stageKey).toBe(savedLive.stageKey);
+
+      const tpl: WheelTemplate = {
+        id: "tpl-karyawan-2026",
+        name: "Karyawan BPS 2026",
+        description: "Daftar karyawan aktif seluruh divisi",
+        eventTitle: "Doorprize Tahunan BPS",
+        participants: createDefaultParticipants(),
+        settings: { ...DEFAULT_WHEEL_SETTINGS },
+        history: [],
+        createdBy: "admin",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      await store.saveWheelTemplate(tpl);
+
+      const list = await store.listWheelTemplates();
+      expect(list).toHaveLength(1);
+      expect(list[0].name).toBe("Karyawan BPS 2026");
+      expect(list[0].participantCount).toBe(8);
+
+      const fetched = await store.getWheelTemplate(tpl.id);
+      expect(fetched?.participants).toHaveLength(8);
+
+      const del = await store.deleteWheelTemplate(tpl.id);
+      expect(del.ok).toBe(true);
+      expect(await store.listWheelTemplates()).toHaveLength(0);
     }
   });
 });

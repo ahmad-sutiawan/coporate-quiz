@@ -33,6 +33,13 @@ import type {
   RoomMeta,
   RoomPublicState,
 } from "@/types/quiz";
+import {
+  createInitialWheelLiveState,
+  toWheelTemplateSummary,
+  type WheelLiveState,
+  type WheelTemplate,
+  type WheelTemplateSummary,
+} from "@/lib/wheel";
 
 /**
  * Minimal unified Redis driver so BOTH Upstash HTTP Redis (Vercel Serverless)
@@ -1082,6 +1089,71 @@ export class RedisStoreAdapter implements QuizStoreAdapter {
     const removed = await this.redis.hdel(kAdminUsers, username.trim().toLowerCase());
     if (removed === 0) {
       return { ok: false, error: "Akun admin tidak ditemukan." };
+    }
+    return { ok: true };
+  }
+
+  async getWheelLiveState(): Promise<WheelLiveState> {
+    const raw = await this.redis.hget("bps:wheel:live", "default");
+    if (raw) {
+      try {
+        return JSON.parse(raw) as WheelLiveState;
+      } catch {
+        // Fall through
+      }
+    }
+    const initial = createInitialWheelLiveState();
+    await this.saveWheelLiveState(initial);
+    return initial;
+  }
+
+  async saveWheelLiveState(state: WheelLiveState): Promise<WheelLiveState> {
+    const saved: WheelLiveState = {
+      ...state,
+      channelId: "default",
+      updatedAt: Date.now(),
+    };
+    await this.redis.hset("bps:wheel:live", "default", JSON.stringify(saved));
+    return saved;
+  }
+
+  async listWheelTemplates(): Promise<WheelTemplateSummary[]> {
+    const all = await this.redis.hgetall("bps:wheel:templates");
+    const list: WheelTemplateSummary[] = [];
+    for (const raw of Object.values(all)) {
+      try {
+        const tpl = JSON.parse(raw) as WheelTemplate;
+        list.push(toWheelTemplateSummary(tpl));
+      } catch {
+        // Ignore malformed
+      }
+    }
+    return list.sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async getWheelTemplate(id: string): Promise<WheelTemplate | null> {
+    const raw = await this.redis.hget("bps:wheel:templates", id);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as WheelTemplate;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveWheelTemplate(template: WheelTemplate): Promise<WheelTemplate> {
+    const saved: WheelTemplate = {
+      ...template,
+      updatedAt: Date.now(),
+    };
+    await this.redis.hset("bps:wheel:templates", saved.id, JSON.stringify(saved));
+    return saved;
+  }
+
+  async deleteWheelTemplate(id: string): Promise<{ ok: boolean; error?: string }> {
+    const removed = await this.redis.hdel("bps:wheel:templates", id);
+    if (removed === 0) {
+      return { ok: false, error: "Template tidak ditemukan." };
     }
     return { ok: true };
   }

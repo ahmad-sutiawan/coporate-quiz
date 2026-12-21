@@ -15,16 +15,23 @@ import {
   Copy,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   FileSpreadsheet,
+  FolderOpen,
   History,
+  Link2,
   Maximize2,
   Minimize2,
+  Monitor,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Save,
   Search,
   Settings2,
+  ShieldCheck,
   Shuffle,
   Trash2,
   Trophy,
@@ -37,19 +44,24 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { SpinningWheelCanvas, SpinningWheelHandle } from "@/components/SpinningWheelCanvas";
+import { WheelTemplateModal } from "@/components/WheelTemplateModal";
+import { broadcastWheelStageState } from "@/hooks/useWheelSync";
 import { soundEngine } from "@/lib/sound";
 import {
   LUX_WHEEL_COLORS,
+  WheelActiveSpin,
+  WheelLiveState,
   WheelParticipant,
   WheelPersistedState,
-  WheelSegment,
-  WheelWinnerLog,
+  WheelTemplate,
+  WheelTemplateSummary,
   buildWinnerHistoryText,
   computeWheelSegments,
   createDefaultParticipants,
-  createInitialWheelState,
+  createInitialWheelLiveState,
   downloadParticipantTemplateXlsx,
   downloadWinnerProofPng,
+  exportParticipantsToXlsx,
   exportWheelHistoryToCsv,
   exportWheelHistoryToXlsx,
   formatWinnerTimestamp,
@@ -58,6 +70,7 @@ import {
   parseBulkParticipants,
   parseParticipantsFromExcelBuffer,
   saveWheelState,
+  toWheelStagePublicState,
 } from "@/lib/wheel";
 
 type SidebarTab = "participants" | "settings" | "history";
@@ -68,8 +81,23 @@ type SortOrder = "default" | "az" | "za";
 export default function SpinningWheelPage() {
   const wheelRef = useRef<SpinningWheelHandle | null>(null);
   const excelInputRef = useRef<HTMLInputElement | null>(null);
+  const clockOffsetRef = useRef<number>(0);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const celebratedSpinIdRef = useRef<string | null>(null);
+
   const [hydrated, setHydrated] = useState(false);
-  const [state, setState] = useState<WheelPersistedState>(() => createInitialWheelState());
+  const [state, setState] = useState<WheelLiveState>(() => createInitialWheelLiveState());
+  const [templates, setTemplates] = useState<WheelTemplateSummary[]>([]);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [templateModalTab, setTemplateModalTab] = useState<"list" | "save" | "new">("list");
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<"synced" | "saving" | "error">("synced");
+  const [copiedStageLink, setCopiedStageLink] = useState(false);
+  const [legacyLocalBackup, setLegacyLocalBackup] = useState<WheelPersistedState | null>(null);
+
+  // Admin Panel Audio is independent from Stage Screen (default OFF to avoid double-echo on extended displays)
+  const [adminSoundEnabled, setAdminSoundEnabled] = useState(false);
 
   // Presentation & Fullscreen UI
   const [presentationMode, setPresentationMode] = useState(false);
@@ -87,9 +115,10 @@ export default function SpinningWheelPage() {
   const [importFeedback, setImportFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [excelReplaceMode, setExcelReplaceMode] = useState(false);
 
-  // Spin & Winner Modal state
-  const [isSpinning, setIsSpinning] = useState(false);
-  const [pendingWinner, setPendingWinner] = useState<WheelSegment | null>(null);
+  // Spin & Winner Modal state (synced with server activeSpin)
+  const [spinRequesting, setSpinRequesting] = useState(false);
+  const [revealedSpinId, setRevealedSpinId] = useState<string | null>(null);
+  const [resolvingWinner, setResolvingWinner] = useState(false);
   const [confirmRemoveModal, setConfirmRemoveModal] = useState(false);
   const [autoCaptureProof, setAutoCaptureProof] = useState(true);
   const [capturingProof, setCapturingProof] = useState(false);
@@ -112,18 +141,174 @@ export default function SpinningWheelPage() {
     color: string;
   } | null>(null);
 
-  // Hydrate from localStorage on mount
-  useEffect(() => {
-    const loaded = loadWheelState();
-    setState(loaded);
-    setHydrated(true);
+  const getServerNow = useCallback(() => Date.now() + clockOffsetRef.current, []);
+
+  const updateClockOffset = useCallback((serverTime?: number) => {
+    if (typeof serverTime === "number" && Number.isFinite(serverTime)) {
+      clockOffsetRef.current = serverTime - Date.now();
+    }
   }, []);
 
-  // Persist every change to localStorage after hydration
+  const applyServerLiveState = useCallback(
+    (next: WheelLiveState, serverTime?: number) => {
+      updateClockOffset(serverTime);
+      setState(next);
+      broadcastWheelStageState(
+        next.stageKey,
+        toWheelStagePublicState(next, serverTime ?? Date.now() + clockOffsetRef.current)
+      );
+      saveWheelState({
+        eventTitle: next.eventTitle,
+        participants: next.participants,
+        history: next.history,
+        settings: next.settings,
+      });
+    },
+    [updateClockOffset]
+  );
+
+  const fetchTemplates = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/wheel/templates", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { templates: WheelTemplateSummary[] };
+        if (Array.isArray(data.templates)) {
+          setTemplates(data.templates);
+        }
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, []);
+
+  // Hydrate live state & templates from server on mount
   useEffect(() => {
-    if (!hydrated) return;
-    saveWheelState(state);
-  }, [state, hydrated]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const [liveRes, tplRes] = await Promise.all([
+          fetch("/api/admin/wheel/live", { cache: "no-store" }),
+          fetch("/api/admin/wheel/templates", { cache: "no-store" }),
+        ]);
+
+        let loadedTemplates: WheelTemplateSummary[] = [];
+        if (tplRes.ok) {
+          const tplData = (await tplRes.json()) as { templates: WheelTemplateSummary[] };
+          if (Array.isArray(tplData.templates)) loadedTemplates = tplData.templates;
+        }
+
+        if (liveRes.ok && !cancelled) {
+          const data = (await liveRes.json()) as { state: WheelLiveState; serverTime: number };
+          applyServerLiveState(data.state, data.serverTime);
+          setTemplates(loadedTemplates);
+
+          // Offer one-click migration if browser has legacy localStorage data while server is still fresh default
+          try {
+            const localLegacy = loadWheelState();
+            const serverIsDefault =
+              data.state.version === 1 &&
+              loadedTemplates.length === 0 &&
+              data.state.participants.every((p) => p.id.startsWith("part-default-"));
+            const localHasCustom =
+              localLegacy.participants.length > 0 &&
+              !localLegacy.participants.every((p) => p.id.startsWith("part-default-"));
+            if (serverIsDefault && localHasCustom) {
+              setLegacyLocalBackup(localLegacy);
+            }
+          } catch {
+            // Ignore
+          }
+        }
+      } finally {
+        if (!cancelled) setHydrated(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, [applyServerLiveState]);
+
+  // Persist live changes (eventTitle, participants, settings, history) to server & broadcast to stage
+  const persistLivePatch = useCallback(
+    async (next: WheelLiveState) => {
+      setSyncStatus("saving");
+      try {
+        const res = await fetch("/api/admin/wheel/live", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            eventTitle: next.eventTitle,
+            participants: next.participants,
+            settings: next.settings,
+            history: next.history,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { state: WheelLiveState; serverTime: number };
+          updateClockOffset(data.serverTime);
+          broadcastWheelStageState(
+            data.state.stageKey,
+            toWheelStagePublicState(data.state, data.serverTime)
+          );
+          setSyncStatus("synced");
+        } else {
+          setSyncStatus("error");
+        }
+      } catch {
+        setSyncStatus("error");
+      }
+    },
+    [updateClockOffset]
+  );
+
+  const mutateLive = useCallback(
+    (
+      updater: (prev: WheelLiveState) => WheelLiveState,
+      options?: { debounceMs?: number; markUnsaved?: boolean }
+    ) => {
+      setState((prev) => {
+        const next: WheelLiveState = {
+          ...updater(prev),
+          version: prev.version + 1,
+          updatedAt: Date.now(),
+        };
+        broadcastWheelStageState(
+          next.stageKey,
+          toWheelStagePublicState(next, Date.now() + clockOffsetRef.current)
+        );
+        saveWheelState({
+          eventTitle: next.eventTitle,
+          participants: next.participants,
+          history: next.history,
+          settings: next.settings,
+        });
+        if (options?.markUnsaved !== false && next.activeTemplateId) {
+          setHasUnsavedChanges(true);
+        }
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        const delay = options?.debounceMs ?? 0;
+        if (delay > 0) {
+          saveTimerRef.current = setTimeout(() => {
+            persistLivePatch(next);
+          }, delay);
+        } else {
+          persistLivePatch(next);
+        }
+        return next;
+      });
+    },
+    [persistLivePatch]
+  );
+
+  // Clear local winner reveal state when activeSpin is cleared
+  useEffect(() => {
+    if (!state.activeSpin) {
+      setRevealedSpinId(null);
+      celebratedSpinIdRef.current = null;
+    }
+  }, [state.activeSpin]);
 
   // Listen to browser fullscreen changes
   useEffect(() => {
@@ -151,6 +336,13 @@ export default function SpinningWheelPage() {
   }, [segments]);
 
   const inactiveCount = state.participants.length - eligibleParticipants.length;
+
+  const activeSpin = state.activeSpin;
+  const isSpinning = Boolean(
+    spinRequesting || (activeSpin && revealedSpinId !== activeSpin.spinId)
+  );
+  const pendingWinnerParticipant =
+    activeSpin && revealedSpinId === activeSpin.spinId ? activeSpin.winnerSnapshot : null;
 
   // Filtered & Sorted participant list for management UI
   const filteredParticipants = useMemo(() => {
@@ -209,21 +401,50 @@ export default function SpinningWheelPage() {
     }, 240);
   }, []);
 
-  const handleSpinStart = useCallback(() => {
-    setIsSpinning(true);
-    setPendingWinner(null);
-  }, []);
-
-  const handleSpinComplete = useCallback(
-    (winnerSegment: WheelSegment) => {
-      setIsSpinning(false);
-      setPendingWinner(winnerSegment);
-      if (state.settings.soundEnabled) {
-        soundEngine.wheelWin();
+  // Trigger authoritative server spin (synchronizes Admin + Stage Screen identically)
+  const handleRequestSpin = useCallback(async () => {
+    if (isSpinning || pendingWinnerParticipant || segments.length === 0 || !hydrated) return;
+    if (adminSoundEnabled) {
+      soundEngine.unlock().catch(() => {});
+    }
+    setSpinRequesting(true);
+    try {
+      const res = await fetch("/api/admin/wheel/spin", { method: "POST" });
+      const data = (await res.json()) as {
+        state?: WheelLiveState;
+        serverTime?: number;
+        error?: string;
+      };
+      if (res.ok && data.state) {
+        setRevealedSpinId(null);
+        applyServerLiveState(data.state, data.serverTime);
+      } else if (data.state) {
+        applyServerLiveState(data.state, data.serverTime);
       }
-      fireCelebrationConfetti();
+    } finally {
+      setSpinRequesting(false);
+    }
+  }, [
+    isSpinning,
+    pendingWinnerParticipant,
+    segments.length,
+    hydrated,
+    adminSoundEnabled,
+    applyServerLiveState,
+  ]);
+
+  const handleSyncedSpinComplete = useCallback(
+    (spin: WheelActiveSpin) => {
+      setRevealedSpinId(spin.spinId);
+      if (celebratedSpinIdRef.current !== spin.spinId) {
+        celebratedSpinIdRef.current = spin.spinId;
+        if (adminSoundEnabled) {
+          soundEngine.wheelWin();
+        }
+        fireCelebrationConfetti();
+      }
     },
-    [state.settings.soundEnabled, fireCelebrationConfetti]
+    [adminSoundEnabled, fireCelebrationConfetti]
   );
 
   // Keyboard shortcut: Space to spin (when idle and not typing)
@@ -232,13 +453,13 @@ export default function SpinningWheelPage() {
       if (e.code !== "Space") return;
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if (pendingWinner || isSpinning || segments.length === 0) return;
+      if (templateModalOpen || pendingWinnerParticipant || isSpinning || segments.length === 0) return;
       e.preventDefault();
-      wheelRef.current?.spin();
+      handleRequestSpin();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pendingWinner, isSpinning, segments.length]);
+  }, [templateModalOpen, pendingWinnerParticipant, isSpinning, segments.length, handleRequestSpin]);
 
   const toggleFullscreen = async () => {
     try {
@@ -253,58 +474,247 @@ export default function SpinningWheelPage() {
     }
   };
 
-  const commitWinnerDecision = async (mode: "continue" | "remove", downloadProof = false) => {
-    if (!pendingWinner) return;
-    const part = pendingWinner.participant;
-    const drawnAtIso = new Date().toISOString();
-    const roundNumber = state.history.length + 1;
+  const getStageUrl = useCallback(() => {
+    if (typeof window === "undefined") return `/stage/wheel?k=${encodeURIComponent(state.stageKey)}`;
+    return `${window.location.origin}/stage/wheel?k=${encodeURIComponent(state.stageKey)}`;
+  }, [state.stageKey]);
 
-    if (downloadProof) {
-      setCapturingProof(true);
-      try {
-        await downloadWinnerProofPng({
-          participant: part,
-          eventTitle: state.eventTitle,
-          roundNumber,
-          drawnAtIso,
-        });
-      } finally {
-        setCapturingProof(false);
-      }
+  const handleOpenStageScreen = () => {
+    window.open(getStageUrl(), "bps_wheel_stage", "noopener,noreferrer");
+  };
+
+  const handleCopyStageLink = async () => {
+    try {
+      await navigator.clipboard.writeText(getStageUrl());
+      setCopiedStageLink(true);
+      setTimeout(() => setCopiedStageLink(false), 2200);
+    } catch {
+      // Ignore
     }
+  };
 
-    const logEntry: WheelWinnerLog = {
-      id: `win-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      roundNumber,
-      participantId: part.id,
-      participantName: part.name,
-      employeeId: part.employeeId,
-      department: part.department,
-      company: part.company,
-      color: part.color,
-      drawnAt: drawnAtIso,
-    };
+  const handleRotateStageKey = async () => {
+    if (
+      !window.confirm(
+        "Perbarui Link Layar Panggung? Layar panggung yang terbuka dengan link lama akan langsung terkunci."
+      )
+    ) {
+      return;
+    }
+    const res = await fetch("/api/admin/wheel/stage-key", { method: "POST" });
+    if (res.ok) {
+      const data = (await res.json()) as { state: WheelLiveState; serverTime: number };
+      applyServerLiveState(data.state, data.serverTime);
+    }
+  };
 
-    setState((prev) => ({
+  const commitWinnerDecision = async (mode: "continue" | "remove", downloadProof = false) => {
+    if (!pendingWinnerParticipant || !activeSpin || resolvingWinner) return;
+    setResolvingWinner(true);
+    try {
+      const drawnAtIso = new Date().toISOString();
+      const roundNumber = state.history.length + 1;
+
+      if (downloadProof) {
+        setCapturingProof(true);
+        try {
+          await downloadWinnerProofPng({
+            participant: pendingWinnerParticipant,
+            eventTitle: state.eventTitle,
+            roundNumber,
+            drawnAtIso,
+          });
+        } finally {
+          setCapturingProof(false);
+        }
+      }
+
+      const res = await fetch("/api/admin/wheel/resolve-winner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spinId: activeSpin.spinId, mode }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { state: WheelLiveState; serverTime: number };
+        setConfirmRemoveModal(false);
+        setRevealedSpinId(null);
+        applyServerLiveState(data.state, data.serverTime);
+      }
+    } finally {
+      setResolvingWinner(false);
+    }
+  };
+
+  // Template Manager Handlers
+  const handleSaveNewTemplate = async (input: {
+    name: string;
+    description: string;
+    includeHistory: boolean;
+  }) => {
+    setTemplateBusy(true);
+    try {
+      const res = await fetch("/api/admin/wheel/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: input.name,
+          description: input.description,
+          eventTitle: state.eventTitle,
+          participants: state.participants,
+          settings: state.settings,
+          history: state.history,
+          includeHistory: input.includeHistory,
+          linkToLive: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        liveState?: WheelLiveState;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal menyimpan template.");
+      }
+      if (data.liveState) {
+        applyServerLiveState(data.liveState);
+      }
+      setHasUnsavedChanges(false);
+      await fetchTemplates();
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleUpdateActiveTemplate = async (input: { includeHistory: boolean }) => {
+    if (!state.activeTemplateId) return;
+    setTemplateBusy(true);
+    try {
+      const res = await fetch(`/api/admin/wheel/templates/${encodeURIComponent(state.activeTemplateId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventTitle: state.eventTitle,
+          participants: state.participants,
+          settings: state.settings,
+          history: input.includeHistory ? state.history : [],
+        }),
+      });
+      const data = (await res.json()) as { liveState?: WheelLiveState; error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal memperbarui template.");
+      }
+      if (data.liveState) {
+        applyServerLiveState(data.liveState);
+      }
+      setHasUnsavedChanges(false);
+      await fetchTemplates();
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleLoadTemplate = async (id: string, resetWinners: boolean) => {
+    setTemplateBusy(true);
+    try {
+      const res = await fetch(`/api/admin/wheel/templates/${encodeURIComponent(id)}/load`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resetWinners }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { state: WheelLiveState; serverTime: number };
+        applyServerLiveState(data.state, data.serverTime);
+        setHasUnsavedChanges(false);
+      }
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleDuplicateTemplate = async (id: string) => {
+    setTemplateBusy(true);
+    try {
+      const detailRes = await fetch(`/api/admin/wheel/templates/${encodeURIComponent(id)}`, {
+        cache: "no-store",
+      });
+      if (!detailRes.ok) return;
+      const { template } = (await detailRes.json()) as { template: WheelTemplate };
+      await fetch("/api/admin/wheel/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: `${template.name} (Salinan)`,
+          description: template.description,
+          eventTitle: template.eventTitle,
+          participants: template.participants,
+          settings: template.settings,
+          history: template.history,
+          includeHistory: template.history.length > 0,
+          linkToLive: false,
+        }),
+      });
+      await fetchTemplates();
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleExportTemplateExcel = async (id: string) => {
+    const res = await fetch(`/api/admin/wheel/templates/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const { template } = (await res.json()) as { template: WheelTemplate };
+    exportParticipantsToXlsx(template.participants, template.name);
+  };
+
+  const handleDeleteTemplate = async (id: string, name: string) => {
+    if (!window.confirm(`Hapus template "${name}" secara permanen?`)) return;
+    setTemplateBusy(true);
+    try {
+      const res = await fetch(`/api/admin/wheel/templates/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { liveState?: WheelLiveState };
+        if (data.liveState) {
+          applyServerLiveState(data.liveState);
+        }
+        await fetchTemplates();
+      }
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleCreateNewSession = async (input: { mode: "blank" | "sample"; eventTitle: string }) => {
+    setTemplateBusy(true);
+    try {
+      const res = await fetch("/api/admin/wheel/new-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { state: WheelLiveState; serverTime: number };
+        applyServerLiveState(data.state, data.serverTime);
+        setHasUnsavedChanges(false);
+      }
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleMigrateLegacyLocal = () => {
+    if (!legacyLocalBackup) return;
+    mutateLive((prev) => ({
       ...prev,
-      history: [logEntry, ...prev.history],
-      participants:
-        mode === "remove"
-          ? prev.participants.filter((p) => p.id !== part.id)
-          : prev.participants.map((p) => {
-              if (p.id !== part.id) return p;
-              const nextTickets = Math.max(0, p.tickets - 1);
-              const shouldDisable = prev.settings.autoRemoveWinner && nextTickets <= 0;
-              return {
-                ...p,
-                tickets: nextTickets,
-                enabled: shouldDisable ? false : p.enabled,
-              };
-            }),
+      eventTitle: legacyLocalBackup.eventTitle,
+      participants: legacyLocalBackup.participants,
+      history: legacyLocalBackup.history,
+      settings: legacyLocalBackup.settings,
     }));
-
-    setConfirmRemoveModal(false);
-    setPendingWinner(null);
+    setLegacyLocalBackup(null);
   };
 
   // Bulk Copy-Paste Handler
@@ -315,7 +725,7 @@ export default function SpinningWheelPage() {
       setImportFeedback({ type: "err", text: "Tidak ada nama peserta valid yang terdeteksi." });
       return;
     }
-    setState((prev) => ({
+    mutateLive((prev) => ({
       ...prev,
       participants: replaceAll ? parsed : [...prev.participants, ...parsed],
     }));
@@ -345,7 +755,7 @@ export default function SpinningWheelPage() {
           text: "File Excel kosong atau tidak ditemukan kolom Nama Peserta.",
         });
       } else {
-        setState((prev) => ({
+        mutateLive((prev) => ({
           ...prev,
           participants: excelReplaceMode ? parsed : [...prev.participants, ...parsed],
         }));
@@ -383,7 +793,7 @@ export default function SpinningWheelPage() {
       weight: 1,
       enabled: true,
     };
-    setState((prev) => ({ ...prev, participants: [...prev.participants, created] }));
+    mutateLive((prev) => ({ ...prev, participants: [...prev.participants, created] }));
     setNewName("");
     setNewEmpId("");
     setNewDept("");
@@ -394,7 +804,7 @@ export default function SpinningWheelPage() {
   const handleSortWheelOrder = (order: "az" | "za" | "shuffle") => {
     if (order === "az" || order === "za") {
       setSortOrder(order);
-      setState((prev) => ({
+      mutateLive((prev) => ({
         ...prev,
         participants: [...prev.participants].sort((a, b) =>
           order === "az"
@@ -404,7 +814,7 @@ export default function SpinningWheelPage() {
       }));
     } else {
       setSortOrder("default");
-      setState((prev) => {
+      mutateLive((prev) => {
         const arr = [...prev.participants];
         for (let i = arr.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -432,7 +842,7 @@ export default function SpinningWheelPage() {
     if (!editDraft || !editDraft.name.trim()) return;
     const safeTickets = Math.max(0, Number(editDraft.tickets) || 0);
     const safeWeight = Math.max(0.1, Number(editDraft.weight) || 1);
-    setState((prev) => ({
+    mutateLive((prev) => ({
       ...prev,
       participants: prev.participants.map((p) =>
         p.id === id
@@ -458,14 +868,14 @@ export default function SpinningWheelPage() {
 
   const handleDeleteParticipant = (id: string, name: string) => {
     if (!window.confirm(`Hapus peserta "${name}" dari daftar undian?`)) return;
-    setState((prev) => ({
+    mutateLive((prev) => ({
       ...prev,
       participants: prev.participants.filter((p) => p.id !== id),
     }));
   };
 
   const handleToggleParticipant = (id: string) => {
-    setState((prev) => ({
+    mutateLive((prev) => ({
       ...prev,
       participants: prev.participants.map((p) => {
         if (p.id !== id) return p;
@@ -479,7 +889,7 @@ export default function SpinningWheelPage() {
 
   const handleRestoreAllParticipants = () => {
     if (!window.confirm("Aktifkan kembali semua peserta dan pulihkan kupon awal?")) return;
-    setState((prev) => ({
+    mutateLive((prev) => ({
       ...prev,
       participants: prev.participants.map((p) => ({
         ...p,
@@ -490,13 +900,13 @@ export default function SpinningWheelPage() {
   };
 
   const handleClearAllParticipants = () => {
-    if (!window.confirm("Hapus SELURUH daftar peserta saat ini?")) return;
-    setState((prev) => ({ ...prev, participants: [] }));
+    if (!window.confirm("Hapus SELURUH daftar peserta sesi aktif saat ini? (Template tersimpan tidak akan terhapus)")) return;
+    mutateLive((prev) => ({ ...prev, participants: [] }));
   };
 
   const handleResetDefaultParticipants = () => {
     if (!window.confirm("Muat ulang contoh daftar peserta bawaan?")) return;
-    setState((prev) => ({
+    mutateLive((prev) => ({
       ...prev,
       participants: createDefaultParticipants(),
     }));
@@ -515,82 +925,160 @@ export default function SpinningWheelPage() {
   };
 
   const handleClearHistory = () => {
-    if (!window.confirm("Hapus seluruh riwayat pemenang?")) return;
-    setState((prev) => ({ ...prev, history: [] }));
+    if (!window.confirm("Hapus seluruh riwayat pemenang sesi aktif?")) return;
+    mutateLive((prev) => ({ ...prev, history: [] }));
   };
 
   return (
     <main className="font-java-enterprise min-h-screen flex flex-col bg-[#F6F6F4] text-[#111318]">
       {/* Sleek Modern Charcoal Top Bar */}
       <header className="sticky top-0 z-30 bg-[#111318]/95 backdrop-blur-md text-white border-b border-white/10">
-        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             {!presentationMode && (
               <Link
                 href="/admin"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Portal Admin</span>
+                <span className="hidden sm:inline">Portal</span>
               </Link>
             )}
             <BrandMark organization="BPS LUCKY WHEEL" size="sm" />
-            <div className="hidden md:flex items-center gap-2 pl-3 border-l border-white/12 min-w-0">
-              <span className="text-xs font-medium text-neutral-300 truncate">
-                Undian Doorprize Peserta
+            <div className="hidden xl:flex items-center gap-2 pl-2.5 border-l border-white/12 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setTemplateModalTab("list");
+                  setTemplateModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition cursor-pointer max-w-[220px]"
+                title="Kelola Template Tersimpan"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-[#E5CB84] shrink-0" />
+                <span className="truncate">
+                  {state.activeTemplateName || "Sesi Tanpa Template"}
+                </span>
+                {hasUnsavedChanges && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-amber-400 shrink-0"
+                    title="Ada perubahan belum disimpan ke template"
+                  />
+                )}
+              </button>
+              <span
+                className={`text-[10.5px] font-mono-num ${
+                  syncStatus === "error"
+                    ? "text-rose-400"
+                    : syncStatus === "saving"
+                      ? "text-amber-300"
+                      : "text-emerald-400"
+                }`}
+              >
+                {syncStatus === "saving"
+                  ? "Menyimpan..."
+                  : syncStatus === "error"
+                    ? "Gagal Sync"
+                    : "Tersimpan"}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Sound Toggle */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Template Manager Button */}
             <button
               type="button"
-              onClick={() =>
-                setState((prev) => ({
-                  ...prev,
-                  settings: { ...prev.settings, soundEnabled: !prev.settings.soundEnabled },
-                }))
-              }
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                state.settings.soundEnabled
+              onClick={() => {
+                setTemplateModalTab("list");
+                setTemplateModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
+              title="Buka Daftar Template, Simpan Template, atau Buat Sesi Baru"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-[#E5CB84]" />
+              <span className="hidden md:inline">Template ({templates.length})</span>
+            </button>
+
+            {/* Quick Save Template Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setTemplateModalTab("save");
+                setTemplateModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
+              title="Simpan daftar peserta saat ini sebagai Template"
+            >
+              <Save className="w-3.5 h-3.5 text-emerald-300" />
+              <span className="hidden lg:inline">Simpan</span>
+            </button>
+
+            {/* Open Stage Screen Button + Copy Link */}
+            <div className="inline-flex items-center rounded-lg overflow-hidden border border-[#C8A24A]/60">
+              <button
+                type="button"
+                onClick={handleOpenStageScreen}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#C8A24A] hover:bg-[#D9B55B] text-[#111318] text-xs font-bold transition-colors cursor-pointer"
+                title="Buka Layar Panggung tersinkron di tab/jendela baru untuk proyektor/TV"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Layar Panggung</span>
+                <ExternalLink className="w-3 h-3 opacity-80" />
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyStageLink}
+                className="px-2 py-1.5 bg-[#1E242E] hover:bg-[#2A3240] text-neutral-200 text-xs transition-colors cursor-pointer"
+                title="Salin Link Layar Panggung untuk dibuka di laptop/TV proyektor lain"
+              >
+                {copiedStageLink ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            {/* Admin Audio Toggle (independent from Stage Screen) */}
+            <button
+              type="button"
+              onClick={() => setAdminSoundEnabled((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                adminSoundEnabled
                   ? "bg-emerald-500/20 text-emerald-300"
                   : "bg-white/8 text-neutral-400"
               }`}
-              title="Aktifkan/Matikan Efek Suara"
+              title="Audio Panel Admin (terpisah dari Layar Panggung agar tidak bergema)"
             >
-              {state.settings.soundEnabled ? (
+              {adminSoundEnabled ? (
                 <Volume2 className="w-3.5 h-3.5" />
               ) : (
                 <VolumeX className="w-3.5 h-3.5" />
               )}
-              <span className="hidden sm:inline">
-                {state.settings.soundEnabled ? "Audio ON" : "Mute"}
+              <span className="hidden xl:inline">
+                {adminSoundEnabled ? "Audio Admin ON" : "Admin Mute"}
               </span>
             </button>
 
-            {/* Hide/Show Config Panel (Presentation Mode) */}
+            {/* Hide/Show Config Panel (Single-screen Presentation Fallback) */}
             <button
               type="button"
               onClick={() => setPresentationMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                 presentationMode
-                  ? "bg-[#C8A24A] text-[#111318] font-semibold"
+                  ? "bg-white text-[#111318] font-semibold"
                   : "bg-white/8 hover:bg-white/14 text-neutral-200"
               }`}
-              title="Sembunyikan panel pengaturan untuk tampilan proyektor/TV"
+              title="Sembunyikan/Tampilkan panel samping"
             >
               {presentationMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">
-                {presentationMode ? "Tampilkan Panel" : "Mode Proyektor"}
-              </span>
             </button>
 
             {/* Fullscreen API Button */}
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
               title="Layar Penuh (Fullscreen)"
             >
               {isFullscreen ? (
@@ -598,13 +1086,41 @@ export default function SpinningWheelPage() {
               ) : (
                 <Maximize2 className="w-3.5 h-3.5" />
               )}
-              <span className="hidden md:inline">
-                {isFullscreen ? "Keluar Fullscreen" : "Fullscreen"}
-              </span>
             </button>
           </div>
         </div>
       </header>
+
+      {/* Optional One-Click Migration Banner for Legacy Browser Data */}
+      {legacyLocalBackup && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5">
+          <div className="max-w-[1520px] mx-auto flex items-center justify-between gap-3 flex-wrap text-xs text-amber-950">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                Ditemukan <strong>{legacyLocalBackup.participants.length} peserta</strong> dari data
+                browser lama (sebelum upgrade). Pindahkan ke server sekarang agar aman saat logout?
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleMigrateLegacyLocal}
+                className="px-3 py-1 rounded-lg bg-[#111318] text-white font-semibold cursor-pointer"
+              >
+                Pindahkan ke Server
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegacyLocalBackup(null)}
+                className="px-2 py-1 text-amber-800 hover:underline cursor-pointer"
+              >
+                Abaikan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Modern Editorial Workspace */}
       <div
@@ -637,28 +1153,34 @@ export default function SpinningWheelPage() {
               ref={wheelRef}
               segments={segments}
               spinDurationSec={state.settings.spinDurationSec}
-              soundEnabled={state.settings.soundEnabled}
+              soundEnabled={adminSoundEnabled}
               showTicketsOnWheel={state.settings.showTicketsOnWheel}
               isSpinning={isSpinning}
-              onSpinStart={handleSpinStart}
-              onSpinComplete={handleSpinComplete}
+              activeSpin={activeSpin}
+              idleRotation={state.currentRotation}
+              getServerNow={getServerNow}
+              onSyncedSpinComplete={handleSyncedSpinComplete}
+              onRequestSpin={handleRequestSpin}
               size={presentationMode ? 680 : 610}
             />
 
             {/* Primary Spin CTA */}
-            <div className="mt-5 flex flex-col items-center w-full max-w-sm">
+            <div className="mt-5 flex flex-col items-center w-full max-w-sm gap-2">
               <button
                 type="button"
-                disabled={isSpinning || segments.length === 0}
-                onClick={() => wheelRef.current?.spin()}
+                disabled={isSpinning || Boolean(pendingWinnerParticipant) || segments.length === 0 || !hydrated}
+                onClick={handleRequestSpin}
                 className="w-full py-3.5 px-6 rounded-xl bg-[#111318] hover:bg-[#1F242D] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-sm sm:text-base tracking-wide shadow-[0_10px_28px_rgba(17,19,24,0.18)] transition-all active:scale-[0.99] cursor-pointer"
               >
                 {isSpinning
-                  ? "Mengundi Pemenang..."
+                  ? "Mengundi Pemenang (Tersinkron ke Panggung)..."
                   : segments.length === 0
                     ? "Tidak Ada Peserta Aktif"
                     : "Putar Undian Sekarang"}
               </button>
+              <div className="text-[11px] text-[#64748B]">
+                Putaran di panel ini otomatis tampil serentak di <strong>Layar Panggung</strong>
+              </div>
             </div>
           </section>
 
@@ -1231,7 +1753,11 @@ export default function SpinningWheelPage() {
                         <input
                           type="text"
                           value={state.eventTitle}
-                          onChange={(e) => setState((prev) => ({ ...prev, eventTitle: e.target.value }))}
+                          onChange={(e) =>
+                            mutateLive((prev) => ({ ...prev, eventTitle: e.target.value }), {
+                              debounceMs: 300,
+                            })
+                          }
                           className="w-full px-3 py-2 rounded-sm bg-white border border-[#CBD5E1] focus:border-[#1D6FA5] outline-none text-sm text-[#0F172A]"
                         />
                       </div>
@@ -1250,7 +1776,7 @@ export default function SpinningWheelPage() {
                             type="checkbox"
                             checked={state.settings.autoRemoveWinner}
                             onChange={(e) =>
-                              setState((prev) => ({
+                              mutateLive((prev) => ({
                                 ...prev,
                                 settings: { ...prev.settings, autoRemoveWinner: e.target.checked },
                               }))
@@ -1272,7 +1798,7 @@ export default function SpinningWheelPage() {
                             type="checkbox"
                             checked={state.settings.showTicketsOnWheel}
                             onChange={(e) =>
-                              setState((prev) => ({
+                              mutateLive((prev) => ({
                                 ...prev,
                                 settings: { ...prev.settings, showTicketsOnWheel: e.target.checked },
                               }))
@@ -1290,7 +1816,7 @@ export default function SpinningWheelPage() {
                           <button
                             type="button"
                             onClick={() =>
-                              setState((prev) => ({
+                              mutateLive((prev) => ({
                                 ...prev,
                                 settings: { ...prev.settings, probabilityMode: "weight" },
                               }))
@@ -1309,7 +1835,7 @@ export default function SpinningWheelPage() {
                           <button
                             type="button"
                             onClick={() =>
-                              setState((prev) => ({
+                              mutateLive((prev) => ({
                                 ...prev,
                                 settings: { ...prev.settings, probabilityMode: "tickets" },
                               }))
@@ -1344,18 +1870,50 @@ export default function SpinningWheelPage() {
                           step={0.5}
                           value={state.settings.spinDurationSec}
                           onChange={(e) =>
-                            setState((prev) => ({
-                              ...prev,
-                              settings: { ...prev.settings, spinDurationSec: Number(e.target.value) },
-                            }))
+                            mutateLive(
+                              (prev) => ({
+                                ...prev,
+                                settings: { ...prev.settings, spinDurationSec: Number(e.target.value) },
+                              }),
+                              { debounceMs: 250 }
+                            )
                           }
                           className="w-full accent-[#1D6FA5]"
                         />
                       </div>
 
+                      {/* Dual-Screen Stage Security & Backup Box */}
+                      <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E2E8F0] space-y-2.5">
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#475569]">
+                          Keamanan Layar Panggung &amp; Backup
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              exportParticipantsToXlsx(state.participants, state.eventTitle)
+                            }
+                            disabled={state.participants.length === 0}
+                            className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-[#CBD5E1] disabled:opacity-40 text-[#1E2D45] text-xs font-semibold cursor-pointer"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Backup Peserta</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRotateStageKey}
+                            className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-white hover:bg-rose-50 border border-[#CBD5E1] text-rose-700 text-xs font-semibold cursor-pointer"
+                            title="Cabut akses link panggung lama dan buat link baru"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Reset Link Stage</span>
+                          </button>
+                        </div>
+                      </div>
+
                       <div className="p-3 rounded-sm bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900">
-                        Seluruh daftar peserta, pengaturan, dan riwayat pemenang tersimpan otomatis di{" "}
-                        <strong>localStorage</strong> browser ini (aman jika ter-refresh).
+                        Sesi aktif &amp; seluruh template tersimpan otomatis di{" "}
+                        <strong>Server</strong> — aman meskipun Anda logout atau berganti perangkat.
                       </div>
                     </div>
                   )}
@@ -1453,7 +2011,7 @@ export default function SpinningWheelPage() {
 
       {/* ENTERPRISE WINNER ANNOUNCEMENT MODAL */}
       <AnimatePresence>
-        {pendingWinner && (
+        {pendingWinnerParticipant && (
           <motion.div
             key="winner-modal-backdrop"
             initial={{ opacity: 0 }}
@@ -1483,6 +2041,7 @@ export default function SpinningWheelPage() {
                 </div>
                 <button
                   type="button"
+                  disabled={resolvingWinner}
                   onClick={() => commitWinnerDecision("continue", false)}
                   className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 cursor-pointer"
                   title="Tutup & Lanjut"
@@ -1493,21 +2052,21 @@ export default function SpinningWheelPage() {
 
               <div className="p-7 text-center">
                 <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#111318] leading-tight">
-                  {pendingWinner.participant.name}
+                  {pendingWinnerParticipant.name}
                 </h2>
                 <div className="w-16 h-[3px] bg-[#C8A24A] mx-auto mt-3.5 rounded-full" />
 
                 {/* 3 Metadata Variables: ID, Bagian, PT */}
-                {(pendingWinner.participant.employeeId ||
-                  pendingWinner.participant.department ||
-                  pendingWinner.participant.company) && (
+                {(pendingWinnerParticipant.employeeId ||
+                  pendingWinnerParticipant.department ||
+                  pendingWinnerParticipant.company) && (
                   <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
                     <div className="px-3 py-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                         ID
                       </div>
                       <div className="font-mono-num text-sm font-semibold text-[#111318] mt-1 truncate">
-                        {pendingWinner.participant.employeeId || "-"}
+                        {pendingWinnerParticipant.employeeId || "-"}
                       </div>
                     </div>
                     <div className="px-3 py-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
@@ -1515,7 +2074,7 @@ export default function SpinningWheelPage() {
                         Bagian
                       </div>
                       <div className="text-sm font-semibold text-[#111318] mt-1 leading-snug break-words">
-                        {pendingWinner.participant.department || "-"}
+                        {pendingWinnerParticipant.department || "-"}
                       </div>
                     </div>
                     <div className="px-3 py-3 rounded-xl bg-[#F8F9FA] border border-[#ECEDF0]">
@@ -1523,7 +2082,7 @@ export default function SpinningWheelPage() {
                         PT
                       </div>
                       <div className="text-sm font-semibold text-emerald-700 mt-1 leading-snug break-words">
-                        {pendingWinner.participant.company || "-"}
+                        {pendingWinnerParticipant.company || "-"}
                       </div>
                     </div>
                   </div>
@@ -1533,18 +2092,20 @@ export default function SpinningWheelPage() {
                 <div className="mt-7 grid sm:grid-cols-2 gap-3">
                   <button
                     type="button"
+                    disabled={resolvingWinner}
                     onClick={() => commitWinnerDecision("continue", false)}
-                    className="w-full py-3 px-4 rounded-xl bg-[#111318] hover:bg-[#1F242D] text-white text-xs font-semibold tracking-wide transition cursor-pointer"
+                    className="w-full py-3 px-4 rounded-xl bg-[#111318] hover:bg-[#1F242D] disabled:opacity-50 text-white text-xs font-semibold tracking-wide transition cursor-pointer"
                   >
                     Tutup &amp; Lanjut
                   </button>
                   <button
                     type="button"
+                    disabled={resolvingWinner}
                     onClick={() => {
                       setAutoCaptureProof(true);
                       setConfirmRemoveModal(true);
                     }}
-                    className="w-full py-3 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold tracking-wide inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    className="w-full py-3 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-50 text-rose-700 text-xs font-semibold tracking-wide inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Peserta Ini
@@ -1558,7 +2119,7 @@ export default function SpinningWheelPage() {
 
       {/* CONFIRMATION POPUP: REMOVE WINNER & DOWNLOAD PROOF CAPTURE */}
       <AnimatePresence>
-        {pendingWinner && confirmRemoveModal && (
+        {pendingWinnerParticipant && confirmRemoveModal && (
           <motion.div
             key="confirm-remove-winner-backdrop"
             initial={{ opacity: 0 }}
@@ -1582,12 +2143,13 @@ export default function SpinningWheelPage() {
                   </h3>
                   <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
                     Karyawan{" "}
-                    <strong className="text-[#111318]">{pendingWinner.participant.name}</strong>
-                    {pendingWinner.participant.employeeId
-                      ? ` (${pendingWinner.participant.employeeId})`
+                    <strong className="text-[#111318]">{pendingWinnerParticipant.name}</strong>
+                    {pendingWinnerParticipant.employeeId
+                      ? ` (${pendingWinnerParticipant.employeeId})`
                       : ""}{" "}
-                    akan <strong>dihapus dari daftar peserta undian</strong> agar tidak terpilih
-                    kembali, dan data kemenangannya tetap tersimpan di Riwayat Pemenang.
+                    akan <strong>dihapus dari sesi aktif undian</strong> agar tidak terpilih
+                    kembali. Data master di template tersimpan tetap aman, dan riwayat kemenangannya
+                    tetap tercatat.
                   </p>
                 </div>
               </div>
@@ -1615,7 +2177,7 @@ export default function SpinningWheelPage() {
               <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
-                  disabled={capturingProof}
+                  disabled={capturingProof || resolvingWinner}
                   onClick={() => setConfirmRemoveModal(false)}
                   className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-neutral-50 border border-[#E5E7EB] text-[#374151] text-xs font-semibold transition cursor-pointer"
                 >
@@ -1623,21 +2185,41 @@ export default function SpinningWheelPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={capturingProof}
+                  disabled={capturingProof || resolvingWinner}
                   onClick={() => commitWinnerDecision("remove", autoCaptureProof)}
                   className="w-full py-2.5 px-4 rounded-xl bg-[#111318] hover:bg-[#1F242D] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {capturingProof
                     ? "Mengunduh..."
-                    : autoCaptureProof
-                      ? "Unduh Bukti & Hapus"
-                      : "Ya, Hapus Peserta"}
+                    : resolvingWinner
+                      ? "Memproses..."
+                      : autoCaptureProof
+                        ? "Unduh Bukti & Hapus"
+                        : "Ya, Hapus Peserta"}
                 </button>
               </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* TEMPLATE MANAGER & NEW SESSION MODAL */}
+      <WheelTemplateModal
+        key={`${templateModalOpen}-${templateModalTab}`}
+        open={templateModalOpen}
+        initialTab={templateModalTab}
+        onClose={() => setTemplateModalOpen(false)}
+        liveState={state}
+        templates={templates}
+        busy={templateBusy}
+        onSaveNewTemplate={handleSaveNewTemplate}
+        onUpdateActiveTemplate={handleUpdateActiveTemplate}
+        onLoadTemplate={handleLoadTemplate}
+        onDuplicateTemplate={handleDuplicateTemplate}
+        onExportTemplateExcel={handleExportTemplateExcel}
+        onDeleteTemplate={handleDeleteTemplate}
+        onCreateNewSession={handleCreateNewSession}
+      />
     </main>
   );
 }

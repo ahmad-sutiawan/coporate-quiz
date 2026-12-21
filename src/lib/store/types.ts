@@ -13,6 +13,11 @@ import type {
   RoomMeta,
   RoomPublicState,
 } from "@/types/quiz";
+import type {
+  WheelLiveState,
+  WheelTemplate,
+  WheelTemplateSummary,
+} from "@/lib/wheel";
 
 export const ROOM_TTL_SECONDS = 60 * 60 * 24; // 24 hours ephemeral TTL
 export const START_SYNC_BUFFER_MS = 1500; // Synchronized start buffer for 2,000+ participants
@@ -122,6 +127,14 @@ export interface QuizStoreAdapter {
     createdBy: string;
   }): Promise<{ ok: boolean; error?: string; user?: AdminUserPublic }>;
   deleteAdminUser(username: string): Promise<{ ok: boolean; error?: string }>;
+
+  // Persistent Spinning Wheel (Dual-Screen Live State & Templates)
+  getWheelLiveState(): Promise<WheelLiveState>;
+  saveWheelLiveState(state: WheelLiveState): Promise<WheelLiveState>;
+  listWheelTemplates(): Promise<WheelTemplateSummary[]>;
+  getWheelTemplate(id: string): Promise<WheelTemplate | null>;
+  saveWheelTemplate(template: WheelTemplate): Promise<WheelTemplate>;
+  deleteWheelTemplate(id: string): Promise<{ ok: boolean; error?: string }>;
 }
 
 export function toPublicQuestion(q: Question, index: number): PublicQuestion {

@@ -34,6 +34,13 @@ import type {
   RoomMeta,
   RoomPublicState,
 } from "@/types/quiz";
+import {
+  createInitialWheelLiveState,
+  toWheelTemplateSummary,
+  type WheelLiveState,
+  type WheelTemplate,
+  type WheelTemplateSummary,
+} from "@/lib/wheel";
 
 type BetterSqliteConstructor = new (filename: string) => Database.Database;
 
@@ -135,6 +142,21 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
         password_hash TEXT NOT NULL,
         created_by TEXT NOT NULL,
         created_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wheel_live_state (
+        channel_id TEXT PRIMARY KEY,
+        state_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wheel_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
       );
     `);
   }
@@ -1040,6 +1062,99 @@ export class SqliteStoreAdapter implements QuizStoreAdapter {
     const res = this.db.prepare("DELETE FROM admin_users WHERE username = ?").run(key);
     if (res.changes === 0) {
       return { ok: false, error: "Akun admin tidak ditemukan." };
+    }
+    return { ok: true };
+  }
+
+  async getWheelLiveState(): Promise<WheelLiveState> {
+    const row = this.db
+      .prepare("SELECT state_json FROM wheel_live_state WHERE channel_id = ?")
+      .get("default") as { state_json: string } | undefined;
+    if (row) {
+      try {
+        return JSON.parse(row.state_json) as WheelLiveState;
+      } catch {
+        // Fall through to recreate initial state
+      }
+    }
+    const initial = createInitialWheelLiveState();
+    await this.saveWheelLiveState(initial);
+    return initial;
+  }
+
+  async saveWheelLiveState(state: WheelLiveState): Promise<WheelLiveState> {
+    const saved: WheelLiveState = {
+      ...state,
+      channelId: "default",
+      updatedAt: Date.now(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO wheel_live_state (channel_id, state_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(channel_id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+      )
+      .run("default", JSON.stringify(saved), saved.updatedAt);
+    return saved;
+  }
+
+  async listWheelTemplates(): Promise<WheelTemplateSummary[]> {
+    const rows = this.db
+      .prepare("SELECT data_json FROM wheel_templates ORDER BY updated_at DESC")
+      .all() as Array<{ data_json: string }>;
+    const list: WheelTemplateSummary[] = [];
+    for (const row of rows) {
+      try {
+        const tpl = JSON.parse(row.data_json) as WheelTemplate;
+        list.push(toWheelTemplateSummary(tpl));
+      } catch {
+        // Ignore malformed record
+      }
+    }
+    return list;
+  }
+
+  async getWheelTemplate(id: string): Promise<WheelTemplate | null> {
+    const row = this.db
+      .prepare("SELECT data_json FROM wheel_templates WHERE id = ?")
+      .get(id) as { data_json: string } | undefined;
+    if (!row) return null;
+    try {
+      return JSON.parse(row.data_json) as WheelTemplate;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveWheelTemplate(template: WheelTemplate): Promise<WheelTemplate> {
+    const saved: WheelTemplate = {
+      ...template,
+      updatedAt: Date.now(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO wheel_templates (id, name, data_json, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           data_json = excluded.data_json,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        saved.id,
+        saved.name,
+        JSON.stringify(saved),
+        saved.createdBy,
+        saved.createdAt,
+        saved.updatedAt
+      );
+    return saved;
+  }
+
+  async deleteWheelTemplate(id: string): Promise<{ ok: boolean; error?: string }> {
+    const res = this.db.prepare("DELETE FROM wheel_templates WHERE id = ?").run(id);
+    if (res.changes === 0) {
+      return { ok: false, error: "Template tidak ditemukan." };
     }
     return { ok: true };
   }
