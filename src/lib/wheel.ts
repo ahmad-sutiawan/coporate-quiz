@@ -1031,20 +1031,25 @@ export function exportParticipantsToXlsx(
 export function sanitizeWheelParticipants(input: unknown): WheelParticipant[] {
   if (!Array.isArray(input)) return [];
   return input
+    .slice(0, 5000)
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
     .map((p, idx) => {
-      const tickets = Math.max(0, Number(p.tickets) || 0);
-      const initialTickets = Math.max(1, Number(p.initialTickets) || Math.max(1, tickets));
+      const tickets = Math.max(0, Math.min(10000, Number(p.tickets) || 0));
+      const initialTickets = Math.max(1, Math.min(10000, Number(p.initialTickets) || Math.max(1, tickets)));
+      const rawColor = String(p.color || "").trim();
+      const safeColor = /^#[0-9A-Fa-f]{3,8}$/.test(rawColor)
+        ? rawColor
+        : LUX_WHEEL_COLORS[idx % LUX_WHEEL_COLORS.length];
       return {
-        id: String(p.id || `part-${Date.now()}-${idx}`),
-        name: String(p.name || `Peserta ${idx + 1}`).trim() || `Peserta ${idx + 1}`,
-        employeeId: String(p.employeeId || "").trim(),
-        department: String(p.department || "").trim(),
-        company: String(p.company || "").trim(),
-        color: String(p.color || LUX_WHEEL_COLORS[idx % LUX_WHEEL_COLORS.length]),
+        id: String(p.id || `part-${Date.now()}-${idx}`).slice(0, 80),
+        name: (String(p.name || `Peserta ${idx + 1}`).trim() || `Peserta ${idx + 1}`).slice(0, 120),
+        employeeId: String(p.employeeId || "").trim().slice(0, 60),
+        department: String(p.department || "").trim().slice(0, 100),
+        company: String(p.company || "").trim().slice(0, 120),
+        color: safeColor,
         tickets,
         initialTickets,
-        weight: Math.max(0.1, Number(p.weight) || 1),
+        weight: Math.max(0.1, Math.min(1000, Number(p.weight) || 1)),
         enabled: Boolean(p.enabled ?? true),
       };
     });

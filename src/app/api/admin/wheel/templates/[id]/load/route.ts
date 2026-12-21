@@ -29,6 +29,12 @@ export async function POST(
     }
 
     const current = await store.getWheelLiveState();
+    if (current.activeSpin && Date.now() < current.activeSpin.startedAt + current.activeSpin.durationMs) {
+      return NextResponse.json(
+        { error: "Tunggu hingga putaran roda selesai sebelum memuat template lain." },
+        { status: 409 }
+      );
+    }
     const participants = resetWinners
       ? template.participants.map((p) => ({
           ...p,

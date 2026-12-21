@@ -64,7 +64,11 @@ export function useWheelSync({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applyIncomingState = useCallback(
-    (incoming: WheelStagePublicState, estimatedOffset?: number) => {
+    (
+      incoming: WheelStagePublicState,
+      options?: { estimatedOffset?: number; fromBroadcast?: boolean }
+    ) => {
+      const estimatedOffset = options?.estimatedOffset;
       if (typeof estimatedOffset === "number" && Number.isFinite(estimatedOffset)) {
         if (
           !clockInitRef.current ||
@@ -84,11 +88,14 @@ export function useWheelSync({
         if (
           prev &&
           prev.version === incoming.version &&
-          prev.activeSpin?.spinId === incoming.activeSpin?.spinId
+          prev.activeSpin?.spinId === incoming.activeSpin?.spinId &&
+          prev.participants.length === incoming.participants.length
         ) {
           return prev;
         }
-        if (prev && incoming.version < prev.version) {
+        // Only ignore out-of-order older versions from BroadcastChannel;
+        // always trust authoritative server polling (handles server restarts cleanly).
+        if (options?.fromBroadcast && prev && incoming.version < prev.version) {
           return prev;
         }
         return incoming;
@@ -137,7 +144,7 @@ export function useWheelSync({
       setError(null);
       setConnected(true);
       setLoading(false);
-      applyIncomingState(data, offset);
+      applyIncomingState(data, { estimatedOffset: offset, fromBroadcast: false });
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
       setConnected(false);
@@ -176,7 +183,7 @@ export function useWheelSync({
             setError(null);
             setConnected(true);
             setLoading(false);
-            applyIncomingState(payload.state);
+            applyIncomingState(payload.state, { fromBroadcast: true });
           }
         };
       } catch {

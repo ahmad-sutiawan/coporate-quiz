@@ -39,15 +39,14 @@ export async function PUT(req: NextRequest) {
     const store = getQuizStore();
     const current = await store.getWheelLiveState();
 
-    // Prevent mutating participants while a spin is actively running
+    // Prevent mutating participants while a spin is active or awaiting winner resolution
     const now = Date.now();
-    if (
-      current.activeSpin &&
-      now < current.activeSpin.startedAt + current.activeSpin.durationMs &&
-      body.participants !== undefined
-    ) {
+    if (current.activeSpin && body.participants !== undefined) {
       return NextResponse.json(
-        { error: "Tidak dapat mengubah daftar peserta saat roda sedang berputar." },
+        {
+          error:
+            "Tidak dapat mengubah daftar peserta saat roda berputar atau pemenang belum dikonfirmasi.",
+        },
         { status: 409 }
       );
     }

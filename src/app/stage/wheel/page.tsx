@@ -15,6 +15,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
+import { EnterpriseStageBackground } from "@/components/EnterpriseStageBackground";
 import { SpinningWheelCanvas } from "@/components/SpinningWheelCanvas";
 import { useWheelSync } from "@/hooks/useWheelSync";
 import { soundEngine } from "@/lib/sound";
@@ -175,9 +176,11 @@ function WheelStageInner() {
   }
 
   return (
-    <main className="font-java-enterprise min-h-screen flex flex-col bg-[#F6F6F4] text-[#111318] overflow-hidden">
+    <main className="font-java-enterprise relative min-h-screen flex flex-col text-[#111318] overflow-hidden">
+      <EnterpriseStageBackground />
+
       {/* Minimal Stage Top Bar */}
-      <header className="sticky top-0 z-30 bg-[#111318]/95 backdrop-blur-md text-white border-b border-white/10">
+      <header className="sticky top-0 z-30 bg-[#111318]/92 backdrop-blur-md text-white border-b border-white/10">
         <div className="max-w-[1600px] mx-auto px-5 sm:px-8 h-15 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <BrandMark organization="BPS LUCKY WHEEL" size="sm" />
@@ -244,10 +247,18 @@ function WheelStageInner() {
       </header>
 
       {/* Center Stage Presentation */}
-      <section className="flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-6">
-        <div className="w-full max-w-5xl bg-white border border-[#E6E8EC] rounded-3xl shadow-[0_16px_48px_rgba(17,19,24,0.06)] px-6 sm:px-10 py-7 sm:py-9 flex flex-col items-center justify-center">
-          <div className="text-center mb-3">
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-[#111318]">
+      <section className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-4">
+        <div className="relative w-full max-w-5xl bg-white/86 backdrop-blur-md border border-[#1E2D45]/12 rounded-3xl shadow-[0_24px_64px_rgba(30,45,69,0.10)] px-6 sm:px-10 py-5 sm:py-7 flex flex-col items-center justify-center overflow-hidden">
+          {/* Subtle top gold accent hairline */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#C99A2E]/80 to-transparent" />
+          {/* Executive gold corner brackets */}
+          <span className="pointer-events-none absolute top-4 left-4 w-5 h-5 border-t-2 border-l-2 border-[#C99A2E]/45 rounded-tl-md" />
+          <span className="pointer-events-none absolute top-4 right-4 w-5 h-5 border-t-2 border-r-2 border-[#C99A2E]/45 rounded-tr-md" />
+          <span className="pointer-events-none absolute bottom-4 left-4 w-5 h-5 border-b-2 border-l-2 border-[#C99A2E]/45 rounded-bl-md" />
+          <span className="pointer-events-none absolute bottom-4 right-4 w-5 h-5 border-b-2 border-r-2 border-[#C99A2E]/45 rounded-br-md" />
+
+          <div className="text-center mb-2">
+            <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#111318]">
               {state.eventTitle}
             </h1>
           </div>
@@ -263,10 +274,10 @@ function WheelStageInner() {
             getServerNow={getServerNow}
             onSyncedSpinComplete={handleSyncedSpinComplete}
             interactive={false}
-            size={680}
+            size={640}
           />
 
-          <div className="mt-4 flex items-center gap-2 text-xs font-medium text-[#64748B]">
+          <div className="mt-3 flex items-center gap-2 text-xs font-medium text-[#64748B]">
             <Radio
               className={`w-3.5 h-3.5 ${
                 isSpinningNow ? "text-amber-600 animate-spin" : "text-emerald-600"

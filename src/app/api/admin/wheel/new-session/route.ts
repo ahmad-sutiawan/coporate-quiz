@@ -29,6 +29,13 @@ export async function POST(req: NextRequest) {
     const store = getQuizStore();
     const current = await store.getWheelLiveState();
 
+    if (current.activeSpin && Date.now() < current.activeSpin.startedAt + current.activeSpin.durationMs) {
+      return NextResponse.json(
+        { error: "Tunggu hingga putaran roda selesai sebelum membuat sesi baru." },
+        { status: 409 }
+      );
+    }
+
     const updated = await store.saveWheelLiveState({
       ...current,
       activeTemplateId: null,

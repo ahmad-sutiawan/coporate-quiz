@@ -83,6 +83,7 @@ export default function SpinningWheelPage() {
   const excelInputRef = useRef<HTMLInputElement | null>(null);
   const clockOffsetRef = useRef<number>(0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveSeqRef = useRef<number>(0);
   const celebratedSpinIdRef = useRef<string | null>(null);
 
   const [hydrated, setHydrated] = useState(false);
@@ -93,6 +94,7 @@ export default function SpinningWheelPage() {
   const [templateBusy, setTemplateBusy] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [syncStatus, setSyncStatus] = useState<"synced" | "saving" | "error">("synced");
+  const [actionError, setActionError] = useState<string | null>(null);
   const [copiedStageLink, setCopiedStageLink] = useState(false);
   const [legacyLocalBackup, setLegacyLocalBackup] = useState<WheelPersistedState | null>(null);
 
@@ -233,6 +235,7 @@ export default function SpinningWheelPage() {
   // Persist live changes (eventTitle, participants, settings, history) to server & broadcast to stage
   const persistLivePatch = useCallback(
     async (next: WheelLiveState) => {
+      const seq = ++saveSeqRef.current;
       setSyncStatus("saving");
       try {
         const res = await fetch("/api/admin/wheel/live", {
@@ -245,6 +248,7 @@ export default function SpinningWheelPage() {
             history: next.history,
           }),
         });
+        if (seq !== saveSeqRef.current) return; // Ignore stale out-of-order response
         if (res.ok) {
           const data = (await res.json()) as { state: WheelLiveState; serverTime: number };
           updateClockOffset(data.serverTime);
@@ -257,7 +261,7 @@ export default function SpinningWheelPage() {
           setSyncStatus("error");
         }
       } catch {
-        setSyncStatus("error");
+        if (seq === saveSeqRef.current) setSyncStatus("error");
       }
     },
     [updateClockOffset]
@@ -404,6 +408,11 @@ export default function SpinningWheelPage() {
   // Trigger authoritative server spin (synchronizes Admin + Stage Screen identically)
   const handleRequestSpin = useCallback(async () => {
     if (isSpinning || pendingWinnerParticipant || segments.length === 0 || !hydrated) return;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setActionError(null);
     if (adminSoundEnabled) {
       soundEngine.unlock().catch(() => {});
     }
@@ -418,9 +427,12 @@ export default function SpinningWheelPage() {
       if (res.ok && data.state) {
         setRevealedSpinId(null);
         applyServerLiveState(data.state, data.serverTime);
-      } else if (data.state) {
-        applyServerLiveState(data.state, data.serverTime);
+      } else {
+        if (data.state) applyServerLiveState(data.state, data.serverTime);
+        if (data.error) setActionError(data.error);
       }
+    } catch {
+      setActionError("Gagal menghubungi server saat memutar roda. Periksa koneksi Anda.");
     } finally {
       setSpinRequesting(false);
     }
@@ -1181,6 +1193,11 @@ export default function SpinningWheelPage() {
               <div className="text-[11px] text-[#64748B]">
                 Putaran di panel ini otomatis tampil serentak di <strong>Layar Panggung</strong>
               </div>
+              {actionError && (
+                <div className="w-full px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs text-center">
+                  {actionError}
+                </div>
+              )}
             </div>
           </section>
 
